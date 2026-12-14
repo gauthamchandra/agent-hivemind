@@ -147,6 +147,18 @@ test('a platform that does not answer makes find inconclusive', async () => {
   expect(found).toEqual({ outcome: 'inconclusive' });
 });
 
+test('an unrecognized run status is named in the log', async () => {
+  const harness = openHarness();
+  const started = await harness.adapter.start(harness.connection, startInput());
+
+  harness.recorded.setRunStatus('QUEUED');
+
+  const status = await harness.adapter.readStatus(harness.connection, started.platformSessionRef);
+
+  expect(status.status).toBe('working');
+  expect(harness.logs.some(line => line.includes('ACTIVE/QUEUED'))).toBe(true);
+});
+
 test('a fresh agent with a finished run is idle', async () => {
   const harness = openHarness();
   const started = await harness.adapter.start(harness.connection, startInput());

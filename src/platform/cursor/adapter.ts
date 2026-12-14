@@ -143,7 +143,7 @@ async function readStatus(
   const status = mapAgentStatus(agent.status, runStatus);
 
   if (!statusIsRecognized(agent.status, runStatus)) {
-    log(`Unrecognized platform status ${agent.status} mapped to working.`);
+    log(`Unrecognized platform status ${agent.status}/${runStatus ?? 'none'} mapped to working.`);
   }
 
   if (runStatus === 'ERROR') log('A run in error left the session idle.');
