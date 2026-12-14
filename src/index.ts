@@ -13,9 +13,8 @@ import { type ConnectionId, createIds, defaultWorkspaceId } from '@/domain/ids.t
 import { formatTime } from '@/domain/time.ts';
 import { startHttp } from '@/http/server.ts';
 import { webhookNotifierFromEnv } from '@/notify/webhook.ts';
-import { createSimulatedPlatform } from '@/platform/simulated/adapter.ts';
+import { adapterNameForNewConnection, platformsFor } from '@/platform/select.ts';
 import { systemClock } from '@/ports/clock.ts';
-import type { Platforms } from '@/ports/platform.ts';
 import { systemRandom } from '@/ports/random.ts';
 import { closedGroupRetentionFrom } from '@/service-config.ts';
 import { openPgliteStore } from '@/storage/postgres/store.ts';
@@ -29,6 +28,10 @@ export async function startHivemind(options?: {
   responseKey?: string;
   /** Already resolved: flag, then the configured value, then 90 days. */
   closedGroupRetentionMs?: number;
+  /** Set only for a new database. An existing row keeps the adapter it was saved with. */
+  cursorApiKey?: string;
+  /** Tests point this at a local server. The process entry leaves it unset. */
+  cursorBaseUrl?: string;
 }): Promise<{
   url: string;
   port: number;
@@ -38,6 +41,33 @@ export async function startHivemind(options?: {
   const notifier = webhookNotifierFromEnv(process.env);
   const dataDir = options?.dataDir === undefined ? '.hivemind' : options.dataDir;
   const database = dataDir === null ? new PGlite() : new PGlite(dataDir);
+
+  try {
+    return await listen(database, options, notifier);
+  } catch (error) {
+    await database.close();
+    throw error;
+  }
+}
+
+async function listen(
+  database: PGlite,
+  options:
+    | {
+        port?: number;
+        responseKey?: string;
+        closedGroupRetentionMs?: number;
+        cursorApiKey?: string;
+        cursorBaseUrl?: string;
+      }
+    | undefined,
+  notifier: ReturnType<typeof webhookNotifierFromEnv>
+): Promise<{
+  url: string;
+  port: number;
+  bootstrapSecret: string | null;
+  stop: () => Promise<void>;
+}> {
   const store = openPgliteStore(database);
   const deps: ServiceDeps = {
     store,
@@ -47,25 +77,23 @@ export async function startHivemind(options?: {
     responseKey: configuredResponseKey(options?.responseKey),
     closedGroupRetentionMs: options?.closedGroupRetentionMs ?? defaultClosedGroupRetentionMs,
   };
+  const apiKey = options?.cursorApiKey?.trim() || null;
 
   await store.migrate();
+  await refuseCursorWithoutKey(deps, apiKey);
 
   const installation = await openInstallation(deps);
-  const connectionId = await ensureConnection(deps);
-  const simulated = createSimulatedPlatform(connectionId, { recordSent: false });
-  const platforms: Platforms = {
-    require(id) {
-      if (id !== connectionId) {
-        throw new HivemindError('not_found', 'No connection with that identifier exists.');
-      }
-
-      return { adapter: simulated.adapter, connection: simulated.connection() };
-    },
-  };
+  const saved = await ensureConnection(deps, adapterNameForNewConnection(apiKey));
+  const platforms = platformsFor({
+    connectionId: saved.id,
+    adapterName: saved.adapter,
+    apiKey,
+    ...(options?.cursorBaseUrl === undefined ? {} : { baseUrl: options.cursorBaseUrl }),
+  });
   const server = await startHttp({
     deps,
     platforms,
-    connectionId,
+    connectionId: saved.id,
     ...(options?.port === undefined ? {} : { port: options.port }),
   });
   const workerId = createWorkerId(systemRandom.bytes(8));
@@ -128,7 +156,18 @@ function configuredResponseKey(given: string | undefined): string {
   return key;
 }
 
-async function ensureConnection(deps: ServiceDeps): Promise<ConnectionId> {
+async function refuseCursorWithoutKey(deps: ServiceDeps, apiKey: string | null): Promise<void> {
+  const existing = await deps.store.connection(defaultWorkspaceId);
+
+  if (existing?.adapter === 'cursor' && apiKey === null) {
+    throw new HivemindError('unavailable', 'CURSOR_API_KEY is not set.');
+  }
+}
+
+async function ensureConnection(
+  deps: ServiceDeps,
+  adapterName: 'cursor' | 'simulated'
+): Promise<{ id: ConnectionId; adapter: string }> {
   const existing = await deps.store.connection(defaultWorkspaceId);
 
   if (existing !== null) return existing;
@@ -139,11 +178,11 @@ async function ensureConnection(deps: ServiceDeps): Promise<ConnectionId> {
     await deps.store.saveConnection({
       workspaceId: defaultWorkspaceId,
       id,
-      adapter: 'simulated',
+      adapter: adapterName,
       createdAt: formatTime(deps.clock.now()),
     });
 
-    return id;
+    return { id, adapter: adapterName };
   } catch (error) {
     const saved = await deps.store.connection(defaultWorkspaceId);
 
@@ -162,6 +201,9 @@ if (import.meta.main) {
       args: process.argv.slice(2),
       env: process.env,
     }),
+    ...(process.env.CURSOR_API_KEY === undefined
+      ? {}
+      : { cursorApiKey: process.env.CURSOR_API_KEY }),
   });
 
   if (started.bootstrapSecret) {

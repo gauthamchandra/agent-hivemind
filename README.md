@@ -15,8 +15,8 @@ communication: any agent can message one or more other agents in its group direc
 [What makes it different](#what-makes-it-different) has the detail.
 
 **Status: early.** The service, the `hivemind` command, the rules and the storage are built
-and tested. Two large pieces are missing. The only agent platform behind it is a simulated
-one, so no real agent runs yet. And the agent-to-agent messaging is not built: the policy
+and tested. Two large pieces are missing. Without `CURSOR_API_KEY` the only agent platform
+is a simulated one, so no real agent runs. And the agent-to-agent messaging is not built: the policy
 table allows it, but no route, command or delivery backs it. One more limit matters for the
 budget: spend is read every five minutes while sessions run, and a group that has reached its
 budget refuses new starts, but the agents already running are not stopped.
@@ -231,6 +231,7 @@ The service reads these variables:
 | `HIVEMIND_POSTGRES_URL`                | Connection string for the PostgreSQL spawn-gate test. The service does not read it.                            |
 | `HIVEMIND_WEBHOOK_URL`                 | Optional. Where alert notifications are sent. See [Receive alert notifications](#receive-alert-notifications). |
 | `HIVEMIND_WEBHOOK_SECRET`              | Required when the webhook address is set. Signs each notification.                                             |
+| `CURSOR_API_KEY`                       | Optional. On a new database, start sessions on Cursor. An existing database keeps its saved adapter.           |
 
 In a second terminal, with the bootstrap key from the first:
 

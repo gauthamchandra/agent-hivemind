@@ -75,11 +75,16 @@ export function openSqlStore(db: SqlDatabase, migrate: () => Promise<void>): Sto
     },
 
     async connection(workspaceId) {
-      const row = await one(root, 'SELECT id FROM connections WHERE workspace_id = $1', [
+      const row = await one(root, 'SELECT id, adapter FROM connections WHERE workspace_id = $1', [
         workspaceId,
       ]);
 
-      return row === null ? null : requireConnectionId(readString(row, 'id'));
+      if (row === null) return null;
+
+      return {
+        id: requireConnectionId(readString(row, 'id')),
+        adapter: readString(row, 'adapter'),
+      };
     },
 
     async saveConnection(row) {

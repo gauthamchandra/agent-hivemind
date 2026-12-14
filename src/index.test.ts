@@ -81,3 +81,45 @@ test('a restarted process keeps the connection that existing groups use', async 
   expectStatus(again, 201);
   expect(againBody.group.connection_id).toBe(createdBody.group.connection_id);
 });
+
+test('a cursor connection does not start again without its key', async () => {
+  const directory = await createTemporaryDirectory();
+  const first = await startHivemindAfterTest({
+    port: 0,
+    dataDir: directory,
+    responseKey: testResponseKey,
+    cursorApiKey: 'cursor-test-key',
+    cursorBaseUrl: 'http://127.0.0.1:9',
+  });
+
+  await first.stop();
+
+  await expect(
+    startHivemind({ port: 0, dataDir: directory, responseKey: testResponseKey })
+  ).rejects.toThrow('CURSOR_API_KEY is not set.');
+});
+
+test('a simulated connection stays simulated when a key is added later', async () => {
+  const directory = await createTemporaryDirectory();
+  const first = await startHivemindAfterTest({
+    port: 0,
+    dataDir: directory,
+    responseKey: testResponseKey,
+  });
+  const creatorKey = await bootstrapCreatorKey(
+    first,
+    requirePresent(first.bootstrapSecret, 'the first start should print a bootstrap key')
+  );
+
+  expectStatus(await createCheckoutGroup(first, creatorKey, 'stay-simulated'), 201);
+  await first.stop();
+
+  const second = await startHivemindAfterTest({
+    port: 0,
+    dataDir: directory,
+    responseKey: testResponseKey,
+    cursorApiKey: 'cursor-test-key',
+  });
+
+  expectStatus(await createCheckoutGroup(second, creatorKey, 'stay-simulated-2'), 201);
+});

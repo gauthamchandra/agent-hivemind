@@ -271,7 +271,7 @@ export interface Store {
   session(workspaceId: WorkspaceId, id: SessionId): Promise<SessionRecord | null>;
   occupancy(workspaceId: WorkspaceId, groupId: GroupId): Promise<Occupancy>;
   spawnCount(groupId: GroupId, since: string): Promise<number>;
-  connection(workspaceId: WorkspaceId): Promise<ConnectionId | null>;
+  connection(workspaceId: WorkspaceId): Promise<{ id: ConnectionId; adapter: string } | null>;
   saveConnection(row: {
     workspaceId: WorkspaceId;
     id: ConnectionId;
