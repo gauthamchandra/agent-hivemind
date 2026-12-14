@@ -42,6 +42,7 @@ test('a start returns the platform agent id and does not send a session secret',
   expect(harness.adapter.describe().roleCeilings).toEqual({});
   expect([...cursorCapabilities]).not.toContain('secret_injection');
   expect([...cursorCapabilities]).not.toContain('message_while_working');
+  expect([...cursorCapabilities]).not.toContain('wake_on_message');
 });
 
 test('a second message during an active run is busy and does not unarchive', async () => {

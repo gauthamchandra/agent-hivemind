@@ -1,4 +1,5 @@
 import type { PlatformErrorClass, SendResult } from '@/domain/platform.ts';
+import { cursorCapabilities } from '@/platform/cursor/map.ts';
 import { asRecord, authorized, callName, json, readJson } from '@/platform/cursor/recorded-http.ts';
 import type { ConformanceControls } from '@/ports/conformance.ts';
 
@@ -81,7 +82,7 @@ export function startRecordedCursor(options: { credential: string; logs: string[
 
 function controls(world: World, logs: string[]): ConformanceControls {
   return {
-    documentedCapabilities: ['idempotent_start', 'wake_on_message', 'usage_reading'],
+    documentedCapabilities: cursorCapabilities,
     documentedStatuses: [
       { platform: 'ACTIVE', neutral: 'working' },
       { platform: 'IDLE', neutral: 'idle' },

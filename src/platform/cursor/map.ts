@@ -6,10 +6,11 @@ import type { AdapterDescription, StartSessionInput } from '@/ports/platform.ts'
 /**
  * What this account can do together. Secret delivery cannot be combined with the
  * client-supplied agent id, and create-run has no steer field, so those stay off.
+ * There is no reversible pause: archive ends the agent. `wake_on_message` stays
+ * off so the reaper does not record a pause that did not happen.
  */
 export const cursorCapabilities = [
   'idempotent_start',
-  'wake_on_message',
   'usage_reading',
 ] as const satisfies readonly Capability[];
 

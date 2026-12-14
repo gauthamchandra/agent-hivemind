@@ -16,7 +16,7 @@ The platform port already hides the vendor. The core still branches on capabilit
 
 For example, a process starts with `CURSOR_API_KEY` and saves a cursor connection. It stops. The next start has no key. The process does not listen, because serving that row from the simulated adapter would hand the existing sessions a different kind of platform reference.
 
-The Cursor adapter reports `idempotent_start`, `wake_on_message`, and `usage_reading`. It does not report secret injection, a per-session ceiling, or message-while-working. The create call cannot combine a client-supplied agent id with a session secret, and create-run has no steer field, so an active run is busy. Role ceilings are empty: this phase was not given a token ceiling, and the adapter does not invent one. Usage is the sum of input, output, and cache tokens. End cancels an active run and archives the agent. The adapter never unarchives.
+The Cursor adapter reports `idempotent_start` and `usage_reading`. It does not report secret injection, a per-session ceiling, message-while-working, or wake-on-message. Archive ends an agent, so there is no pause a later message can reverse, and the reaper must not record one. The create call cannot combine a client-supplied agent id with a session secret, and create-run has no steer field, so an active run is busy. Role ceilings are empty: this phase was not given a token ceiling, and the adapter does not invent one. Usage is the sum of input, output, and cache tokens. End cancels an active run and archives the agent. The adapter never unarchives.
 
 ## Consequences
 
