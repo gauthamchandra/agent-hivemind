@@ -17,12 +17,9 @@ export type TestDeps = ServiceDeps & { clock: ManualClock };
  * <p>The clock starts at {@link testStartTime}. Random bytes come from the system unless the
  * test passes a source, for example {@link fixedRandom} when it asserts a derived value.
  */
-export function createTestDeps(
-  db: PGlite,
-  options?: { random?: RandomSource; start?: string }
-): TestDeps {
+export function createTestDeps(db: PGlite, options?: { random?: RandomSource }): TestDeps {
   const random = options?.random ?? systemRandom;
-  const clock = manualClock(new Date(options?.start ?? testStartTime));
+  const clock = manualClock(new Date(testStartTime));
 
   return {
     store: openPgliteStore(db),
