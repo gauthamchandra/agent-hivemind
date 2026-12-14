@@ -1,4 +1,4 @@
-import { randomUUIDv5 } from 'bun';
+import { createHash } from 'node:crypto';
 import type { NeutralStatus } from '@/domain/model.ts';
 import type { Capability, PlatformErrorClass } from '@/domain/platform.ts';
 import type { AdapterDescription, StartSessionInput } from '@/ports/platform.ts';
@@ -29,9 +29,27 @@ export function cursorDescription(): AdapterDescription {
 /** Namespace for the name-based agent id. It is not itself an agent id. */
 const agentIdNamespace = '6f4b9c2e-1a70-5d3b-8e91-0c4a7b2d6f10';
 
-/** A stable `bc-` id. The platform stores this id, so a lost create response can be read back. */
+/**
+ * A stable `bc-` id. The platform stores this id, so a lost create response can be read back.
+ *
+ * This is the UUID version 5 of the key: SHA-1 of the namespace and the name, with the
+ * version and variant nibbles set. `Bun.randomUUIDv5` returns the same string. The CI
+ * runner dies with an illegal instruction when the test process calls that function.
+ */
 export function agentIdFor(idempotencyKey: string): string {
-  return `bc-${randomUUIDv5(`hivemind cursor agent\0${idempotencyKey}`, agentIdNamespace)}`;
+  const namespace = Buffer.from(agentIdNamespace.replaceAll('-', ''), 'hex');
+  const hash = createHash('sha1')
+    .update(namespace)
+    .update(`hivemind cursor agent\0${idempotencyKey}`)
+    .digest();
+  const bytes = Buffer.from(hash.subarray(0, 16));
+
+  bytes[6] = ((bytes[6] ?? 0) & 0x0f) | 0x50;
+  bytes[8] = ((bytes[8] ?? 0) & 0x3f) | 0x80;
+
+  const hex = bytes.toString('hex');
+
+  return `bc-${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
 export function isAgentId(ref: string): boolean {
