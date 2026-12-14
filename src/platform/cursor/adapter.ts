@@ -45,12 +45,10 @@ type Log = (line: string) => void;
  */
 export function createCursorAdapter(options?: {
   baseUrl?: string;
-  fetchImpl?: typeof fetch;
   log?: (line: string) => void;
 }): PlatformAdapter {
   const client = createCursorClient({
     baseUrl: options?.baseUrl ?? defaultBaseUrl,
-    ...(options?.fetchImpl === undefined ? {} : { fetchImpl: options.fetchImpl }),
   });
   const log = options?.log ?? (line => console.warn(line));
   const floors = new Map<string, number>();

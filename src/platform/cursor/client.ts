@@ -25,17 +25,15 @@ export function timeoutFor(operation: 'start' | 'other'): number {
  * One call to the Cloud Agents API. A redirect is not followed: the key is on the
  * request, and the next host must not receive it.
  */
-export function createCursorClient(options: { baseUrl: string; fetchImpl?: typeof fetch }): {
+export function createCursorClient(options: { baseUrl: string }): {
   call(input: CursorCall): Promise<CursorReply>;
 } {
-  const fetchImpl = options.fetchImpl ?? fetch;
-
   return {
     async call(input) {
       const target = new URL(input.path, checkedBase(options.baseUrl));
 
       try {
-        const response = await fetchImpl(target, {
+        const response = await fetch(target, {
           method: input.method,
           redirect: 'manual',
           signal: AbortSignal.timeout(input.timeoutMs),
