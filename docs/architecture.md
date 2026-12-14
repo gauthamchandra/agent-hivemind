@@ -80,7 +80,7 @@ Code is split into layers, and Biome fails the build when a layer imports one it
 | ports             | The interfaces the services need: storage, the platform adapter and the notifier                   | domain                                     |
 | core              | The services, including the usage poll, the reaper, and housekeeping, which run under the job lock | domain, policy, ports                      |
 | storage           | The Postgres store and its migrations                                                              | domain, ports                              |
-| platform adapters | One adapter per agent platform. Only a simulated one exists                                        | domain, ports                              |
+| platform adapters | One adapter per agent platform. Simulated, and Cursor cloud agents                                 | domain, ports                              |
 | notify            | Sends an alert notification to a webhook                                                           | domain, ports                              |
 | http              | Routes, credential checks, error mapping                                                           | domain, ports, core                        |
 | cli               | The `hivemind` command                                                                             | Nothing in the service. It talks over HTTP |
@@ -164,7 +164,9 @@ session gets its token (see [Authentication](#authentication)).
 A conformance suite of eleven cases checks an adapter against the contract: idempotent start,
 repeatable end, usage that never goes down, no secrets in errors, find by key, and others. It
 runs against controls that stand in for a recorded platform, so it never touches the network.
-Only the simulated adapter has been run through it.
+The simulated adapter and the Cursor adapter have been run through it. The Cursor run uses
+recorded responses, not a live account. Which adapter a process builds is the name saved on the
+connection. See [ADR 0012](adr/0012-the-connection-row-picks-the-platform-adapter.md).
 
 ## Authentication
 
@@ -526,9 +528,11 @@ This list is the gap between what the code models and what a running system can 
    either. The reaper that is built ends sessions whose task has been closed, and it finishes a
    start or an end that stopped halfway. See
    [ADR 0005](adr/0005-spend-is-polled-while-sessions-run.md).
-3. **No real platform.** The only adapter is the simulated one. It lives in the service's
-   process, hands out made-up addresses, and records sessions without running an agent. A local
-   run starts a planner that never reports. The tests are where a whole group runs.
+3. **A live Cursor account is not part of the tests.** The Cursor adapter speaks the Cloud
+   Agents API, and the conformance run uses recorded responses. A new database without
+   `CURSOR_API_KEY` uses the simulated platform, and that planner never reports. A database
+   that already saved `cursor` does not start without the key. See
+   [ADR 0012](adr/0012-the-connection-row-picks-the-platform-adapter.md).
 4. **A person can open a group and read or send its mail.** Ending a session, failing a task,
    and changing a budget still have no person route, though the services behind each accept a
    person as the actor.
