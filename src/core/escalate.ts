@@ -31,9 +31,11 @@ const reasonLimitBytes = 1024;
  * cannot flood the alerts.
  *
  * <p>When a human channel is configured, the same transaction records one pending attempt and
- * {@code ask} runs after commit. {@code ask} resolving sets {@code acceptedAt}. A rejection leaves
- * the attempt pending: the same reason retries that attempt, and a new reason updates the row.
- * After the attempt is accepted, a later call does not ask. With no channel, no attempt is recorded.
+ * {@code ask} runs after commit. {@code ask} resolving sets {@code acceptedAt} only when the row
+ * is still pending and the reason is still the one that was sent. A rejection leaves the attempt
+ * pending: the same reason retries that attempt, and a new reason updates the row. A reason update
+ * that changes no row does not ask. After the attempt is accepted, a later call does not ask. With
+ * no channel, no attempt is recorded.
  *
  * <p>The reason is capped in bytes, and only this service's own tokens are redacted from it.
  */
@@ -121,7 +123,11 @@ async function askToSend(
   if (existing !== null && existing.acceptedAt !== null) return null;
 
   if (existing !== null) {
-    if (existing.reason !== reason) await tx.updateHumanAskReason(existing.id, reason);
+    if (existing.reason !== reason) {
+      const updated = await tx.updateHumanAskReason(existing.id, reason);
+
+      if (!updated) return null;
+    }
 
     return { ...existing, reason };
   }
@@ -150,7 +156,8 @@ async function askToSend(
 }
 
 /**
- * Hand the attempt to the channel. Resolving marks it accepted. A rejection leaves it pending.
+ * Hand the attempt to the channel. Resolving marks it accepted when the row is still pending and
+ * the reason is still the one that was sent. A rejection leaves it pending.
  */
 async function sendAsk(deps: ServiceDeps, ask: HumanAsk): Promise<void> {
   const channel = deps.humanChannel;
@@ -163,10 +170,12 @@ async function sendAsk(deps: ServiceDeps, ask: HumanAsk): Promise<void> {
     // A channel error can carry the reason, an address, or a secret. Report the id and the code.
     console.warn(`Human ask ${ask.id} was not accepted (unavailable).`);
 
-    throw new HivemindError('unavailable', 'The ask was not accepted.', { attemptId: ask.id });
+    throw new HivemindError('unavailable', 'The ask was not accepted.', { attempt_id: ask.id });
   }
 
-  await deps.store.transact(tx => tx.acceptHumanAsk(ask.id, formatTime(deps.clock.now())));
+  await deps.store.transact(tx =>
+    tx.acceptHumanAsk(ask.id, ask.reason, formatTime(deps.clock.now()))
+  );
 }
 
 async function updateReason(

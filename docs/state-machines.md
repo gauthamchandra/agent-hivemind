@@ -309,12 +309,13 @@ finished gets `session_not_active`.
 
 When a human channel is configured, that same transaction also records one attempt in `human_asks`.
 The attempt is pending until `ask` resolves. `ask` runs after the transaction commits, and it
-resolves only once the outside system has accepted the send. A rejection leaves the attempt
+resolves only once the outside system has accepted the send. `accepted_at` is set only when the
+row is still pending and the reason is still the one that was sent. A rejection leaves the attempt
 pending. The same reason calls `ask` again with the same attempt id. A new reason while it is
-pending updates the row, and `ask` is called with the new reason. After the attempt is accepted, a
-later escalate does not call `ask`. The alert reason can still change. There is no silence timer.
-The ask names the person who opened the group. Several agents that name that person share one
-conversation. The service does not route a reply and does not clear the alert. With no channel
+pending updates the row, and `ask` is called only when that update changes a row. After the attempt
+is accepted, a later escalate does not call `ask`. The alert reason can still change. There is no
+silence timer. The ask names the person who opened the group. This change does not assign a
+conversation id. The service does not route a reply and does not clear the alert. With no channel
 configured, no attempt is recorded.
 
 ## Groups

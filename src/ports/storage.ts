@@ -236,8 +236,10 @@ export interface UnitOfWork {
   countEscalations(groupId: GroupId, since: string): Promise<number>;
   humanAskForAlert(alertId: AlertId): Promise<HumanAsk | null>;
   insertHumanAsk(ask: HumanAsk): Promise<void>;
-  updateHumanAskReason(id: HumanAskId, reason: string): Promise<void>;
-  acceptHumanAsk(id: HumanAskId, acceptedAt: string): Promise<void>;
+  /** Change the reason of a pending attempt. False means no pending row changed. */
+  updateHumanAskReason(id: HumanAskId, reason: string): Promise<boolean>;
+  /** Set `accepted_at` only while the attempt is pending and still has this reason. */
+  acceptHumanAsk(id: HumanAskId, reason: string, acceptedAt: string): Promise<void>;
   /** The open alerts of the rules this release knows. */
   openAlerts(): Promise<AlertRecord[]>;
   /** The ids of every open alert, whatever its rule. */

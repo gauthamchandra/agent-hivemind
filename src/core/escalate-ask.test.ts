@@ -32,7 +32,7 @@ function escalate(ctx: Ctx, reason: string) {
 function recordingChannel(
   ctx: Ctx,
   seen: AskSnapshot[],
-  decide: (ask: HumanAsk) => void
+  decide: (ask: HumanAsk) => void | Promise<void>
 ): HumanChannel {
   return {
     async ask(ask) {
@@ -52,7 +52,7 @@ function recordingChannel(
         stillPending: row !== undefined && row.accepted_at == null,
         storedReason: row === undefined ? null : row.reason,
       });
-      decide(ask);
+      await decide(ask);
     },
   };
 }
@@ -66,7 +66,7 @@ async function attempts(ctx: Ctx) {
   return result.rows;
 }
 
-async function withChannel(decide: (ask: HumanAsk) => void = () => undefined) {
+async function withChannel(decide: (ask: HumanAsk) => void | Promise<void> = () => undefined) {
   const ctx = await team();
   const seen: AskSnapshot[] = [];
 
@@ -239,6 +239,76 @@ test('a rejected ask leaves the alert and the pending attempt, and resolving ask
   expect(accepted[0]?.accepted_at ?? null).not.toBeNull();
 });
 
+test('a resolved ask stays pending when the reason changes while the send is in flight', async () => {
+  const { ctx, seen } = await withChannel(async ask => {
+    await ctx.db.query('UPDATE human_asks SET reason = $2 WHERE id = $1', [
+      ask.id,
+      'A newer reason.',
+    ]);
+  });
+
+  await escalate(ctx, 'The reason that was sent.');
+
+  const stored = await attempts(ctx);
+
+  expect(seen).toHaveLength(1);
+  expect(stored).toHaveLength(1);
+  expect(stored[0]?.reason).toBe('A newer reason.');
+  expect(stored[0]?.accepted_at ?? null).toBeNull();
+});
+
+test('a new reason is not asked when the pending update changes no row', async () => {
+  const { ctx, seen } = await withChannel();
+
+  await escalate(ctx, 'First reason.');
+  expect(seen).toHaveLength(1);
+
+  const store = ctx.deps.store;
+  const transact = store.transact.bind(store);
+
+  store.transact = work =>
+    transact(async tx =>
+      work({
+        ...tx,
+        humanAskForAlert: async alertId => {
+          const ask = await tx.humanAskForAlert(alertId);
+
+          if (ask === null) return null;
+
+          return { ...ask, acceptedAt: null, reason: 'First reason.' };
+        },
+        updateHumanAskReason: async () => false,
+      })
+    );
+
+  await escalate(ctx, 'Second reason.');
+
+  const stored = await attempts(ctx);
+
+  expect(seen).toHaveLength(1);
+  expect(stored[0]?.reason).toBe('First reason.');
+  expect(stored[0]?.accepted_at ?? null).not.toBeNull();
+});
+
+test('a reason update changes no row once the attempt is accepted', async () => {
+  const { ctx, seen } = await withChannel();
+
+  await escalate(ctx, 'First reason.');
+
+  const id = seen[0]?.ask.id;
+
+  expect(id).toMatch(attemptIdPattern);
+
+  if (id === undefined) throw new Error('expected an attempt');
+
+  const changed = await ctx.deps.store.transact(tx =>
+    tx.updateHumanAskReason(id, 'Second reason.')
+  );
+
+  expect(changed).toBe(false);
+  expect((await attempts(ctx))[0]?.reason).toBe('First reason.');
+});
+
 test('a failed ask reports an id and an error code without the reason, reply, address, or secret', async () => {
   const reason = 'The invoice table needs a unique key';
   const reply = 'Use invoice_number, unique, not null';
@@ -281,6 +351,7 @@ test('a failed ask reports an id and an error code without the reason, reply, ad
 
   expect(error.code).toBe('unavailable');
   expect(error.cause).toBeUndefined();
+  expect(error.details).toEqual({ attempt_id: attemptId });
   expect(rendered).toContain(attemptId);
   expect(logged).toContain(attemptId);
   expect(logged).toContain('unavailable');

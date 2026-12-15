@@ -50,17 +50,19 @@ export function humanAsks(sql: Sql): HumanAskWork {
     },
 
     async updateHumanAskReason(id, reason) {
-      await run(sql, 'UPDATE human_asks SET reason = $2 WHERE id = $1 AND accepted_at IS NULL', [
-        id,
-        reason,
-      ]);
+      const updated = await sql.query<Row>(
+        'UPDATE human_asks SET reason = $2 WHERE id = $1 AND accepted_at IS NULL RETURNING id',
+        [id, reason]
+      );
+
+      return updated.rows.length === 1;
     },
 
-    async acceptHumanAsk(id, acceptedAt) {
-      await run(
-        sql,
-        'UPDATE human_asks SET accepted_at = $2::timestamptz WHERE id = $1 AND accepted_at IS NULL',
-        [id, acceptedAt]
+    async acceptHumanAsk(id, reason, acceptedAt) {
+      await sql.query(
+        `UPDATE human_asks SET accepted_at = $3::timestamptz
+         WHERE id = $1 AND accepted_at IS NULL AND reason = $2`,
+        [id, reason, acceptedAt]
       );
     },
   };

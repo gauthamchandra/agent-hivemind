@@ -141,14 +141,16 @@ alert, and a configured webhook still delivers that alert.
 
 The attempt is a row in `human_asks`, written in the same transaction as the alert, under the
 session's locks. The service calls `ask` after that transaction commits. The row stays pending
-until `ask` resolves, which sets `accepted_at`. A rejection leaves it pending. The same reason
-calls `ask` again with the same attempt id. A new reason while it is pending updates the row.
-After `accepted_at` is set, a later escalate does not ask. There is no silence timer.
+until `ask` resolves. `accepted_at` is set only when the row is still pending and the reason is
+still the one that was sent. A rejection leaves it pending. The same reason calls `ask` again
+with the same attempt id. A new reason while it is pending updates the row, and `ask` is called
+only when that update changes a row. After `accepted_at` is set, a later escalate does not ask.
+There is no silence timer.
 
-The ask names the person who opened the group. Several agents that name that person share one
-conversation. The service does not route a reply to an agent and does not clear the escalation
-alert. A failure log or error carries the attempt id and an error code, and does not carry the
-channel address, a secret, the reason, or reply text. See
+The ask names the person who opened the group. This change does not assign a conversation id.
+The service does not route a reply to an agent and does not clear the escalation alert. A failure
+log or error carries the attempt id and an error code, and does not carry the channel address, a
+secret, the reason, or reply text. See
 [ADR 0013](adr/0013-an-escalation-asks-the-person-who-opened-the-group.md).
 
 ### Platform
