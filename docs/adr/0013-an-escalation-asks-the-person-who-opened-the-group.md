@@ -18,7 +18,7 @@ A human channel is the port the service calls to ask a person. It has one method
 
 When a channel is configured, one escalation runs in this order:
 
-1. The service redacts its own tokens from the reason. It refuses the call if the session cannot escalate, or if the group has already opened its ten escalations for the hour.
+1. The service redacts its own tokens from the reason. It refuses the call if the session cannot escalate. A new alert is refused once the group has opened ten escalations in the hour. A session that already has an alert can still update the reason or retry a pending ask.
 2. In the transaction it already holds, it opens or updates the `escalation` alert and writes one `human_asks` row. The row is pending: `opened_at` is set and `accepted_at` is null. A new reason while that row is pending updates it. The same reason leaves the row as it is.
 3. The transaction commits. The service does not call anyone inside it.
 4. The service calls `ask`.
