@@ -16,6 +16,7 @@ export type MessageId = string & { readonly __brand: 'MessageId' };
 export type WaitId = string & { readonly __brand: 'WaitId' };
 export type CopyId = string & { readonly __brand: 'CopyId' };
 export type AlertId = string & { readonly __brand: 'AlertId' };
+export type HumanAskId = string & { readonly __brand: 'HumanAskId' };
 
 export type IdClock = { now(): Date };
 export type IdRandom = { bytes(length: number): Uint8Array };
@@ -34,6 +35,7 @@ export type IdFactory = {
   wait(): WaitId;
   copy(): CopyId;
   alert(): AlertId;
+  humanAsk(): HumanAskId;
 };
 
 const patterns = {
@@ -50,6 +52,7 @@ const patterns = {
   wait: new RegExp(`^wat_${body}$`),
   copy: new RegExp(`^cpy_${body}$`),
   alert: new RegExp(`^alr_${body}$`),
+  humanAsk: new RegExp(`^hask_${body}$`),
 } as const;
 
 export function isWorkspaceId(value: string): value is WorkspaceId {
@@ -104,6 +107,10 @@ export function isAlertId(value: string): value is AlertId {
   return patterns.alert.test(value);
 }
 
+export function isHumanAskId(value: string): value is HumanAskId {
+  return patterns.humanAsk.test(value);
+}
+
 export function requireWorkspaceId(value: string): WorkspaceId {
   return brand(value, isWorkspaceId, 'workspace');
 }
@@ -154,6 +161,10 @@ export function requireCopyId(value: string): CopyId {
 
 export function requireAlertId(value: string): AlertId {
   return brand(value, isAlertId, 'alert');
+}
+
+export function requireHumanAskId(value: string): HumanAskId {
+  return brand(value, isHumanAskId, 'human ask');
 }
 
 /** The self-hosted installation's first workspace. The identifier is fixed by the specification. */
@@ -210,6 +221,7 @@ export function createIds(clock: IdClock, random: IdRandom): IdFactory {
     wait: () => requireWaitId(mint('wat_')),
     copy: () => requireCopyId(mint('cpy_')),
     alert: () => requireAlertId(mint('alr_')),
+    humanAsk: () => requireHumanAskId(mint('hask_')),
   };
 }
 

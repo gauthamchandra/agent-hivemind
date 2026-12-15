@@ -26,6 +26,18 @@ test('a closed group is removed 90 days after it closed, with its history and jo
   await closeForRetention(ctx, ctx.opened.group.id, { ageMs: closedGroupRetentionMs });
   await insertJobRows(ctx, ctx.opened.group.id, ctx.planner.id, ctx.opened.root.id);
   await insertClearedAlert(ctx, kept.group.id, 'kept-alert', 'kept-delivery');
+  await insertHumanAsk(ctx, {
+    id: 'hask_removed',
+    alertId: 'removed-alert',
+    sessionId: ctx.planner.id,
+    ownerPersonId: ctx.opened.group.owner_person_id,
+  });
+  await insertHumanAsk(ctx, {
+    id: 'hask_kept',
+    alertId: 'kept-alert',
+    sessionId: kept.session.id,
+    ownerPersonId: kept.group.owner_person_id,
+  });
 
   const run = await runHousekeeping(ctx.deps, ctx.platforms, { workerId: 'worker' });
 
@@ -37,6 +49,8 @@ test('a closed group is removed 90 days after it closed, with its history and jo
   expect(await count(ctx, 'alerts', ctx.opened.group.id)).toBe(0);
   expect(await countWhere(ctx, 'alerts', 'id = $1', ['orphan-alert'])).toBe(0);
   expect(await countWhere(ctx, 'alert_deliveries', 'id = $1', ['removed-delivery'])).toBe(0);
+  expect(await countWhere(ctx, 'human_asks', 'id = $1', ['hask_removed'])).toBe(0);
+  expect(await countWhere(ctx, 'human_asks', 'id = $1', ['hask_kept'])).toBe(1);
   expect(await countWhere(ctx, 'planned_actions', 'target_id = $1', [ctx.planner.id])).toBe(0);
   expect(await countWhere(ctx, 'planned_actions', 'target_id = $1', [ctx.opened.group.id])).toBe(0);
   expect(await count(ctx, 'messages', ctx.opened.group.id)).toBe(0);
@@ -473,6 +487,21 @@ async function insertJobRows(ctx: Ctx, groupId: string, sessionId: string, taskI
     `INSERT INTO context_notes (workspace_id, group_id, position, name, body)
      VALUES ($1, $2, 0, 'scope', 'What the group was for.')`,
     [defaultWorkspaceId, groupId]
+  );
+}
+
+async function insertHumanAsk(
+  ctx: Ctx,
+  ask: { id: string; alertId: string; sessionId: string; ownerPersonId: string }
+) {
+  const now = formatTime(ctx.deps.clock.now());
+
+  await ctx.db.query(
+    `INSERT INTO human_asks (
+       id, workspace_id, alert_id, session_id, owner_person_id, group_name, reason, opened_at
+     ) VALUES ($1, $2, $3, $4, $5, 'Checkout', 'The reason that should leave with the group.',
+               $6::timestamptz)`,
+    [ask.id, defaultWorkspaceId, ask.alertId, ask.sessionId, ask.ownerPersonId, now]
   );
 }
 

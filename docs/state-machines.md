@@ -295,8 +295,9 @@ so a status of `stopped`, `failed` or `unknown` is enough for a challenger repla
 
 A live or released session can escalate with `hivemind escalate --reason`. The call opens one
 `escalation` alert for that session. A second call with a different reason updates the alert, and
-one with the same reason changes nothing. The usage poll keeps the alert open until the session
-ends, then clears it. The reason is capped at 1,024 bytes and has this service's tokens redacted.
+one with the same reason leaves the alert as it is. The usage poll keeps the alert open until the
+session ends, then clears it. The reason is capped at 1,024 bytes and has this service's tokens
+redacted.
 An escalation is critical, so with a webhook configured it is notified once and reminded every four
 hours for a week, as long as the webhook accepts the deliveries: one that cannot be sent for a day
 expires and is dropped.
@@ -305,6 +306,17 @@ A group opens at most ten escalations in an hour, and the next one is `rate_limi
 that already has an alert can still update it. A session that has ended cannot escalate: ending
 clears its token, so the answer is `unauthenticated`. A session whose end is requested but not
 finished gets `session_not_active`.
+
+When a human channel is configured, that same transaction also records one attempt in `human_asks`.
+The attempt is pending until `ask` resolves. `ask` runs after the transaction commits, and it
+resolves only once the outside system has accepted the send. `accepted_at` is set only when the
+row is still pending and the reason is still the one that was sent. A rejection leaves the attempt
+pending. The same reason calls `ask` again with the same attempt id. A new reason while it is
+pending updates the row, and `ask` is called only when that update changes a row. After the attempt
+is accepted, a later escalate does not call `ask`. The alert reason can still change. There is no
+silence timer. The ask names the person who opened the group. This change does not assign a
+conversation id. The service does not route a reply and does not clear the alert. With no channel
+configured, no attempt is recorded.
 
 ## Groups
 

@@ -8,11 +8,13 @@ import type {
   PlannedAction,
   SessionJobState,
 } from '@/domain/background-jobs.ts';
+import type { HumanAsk } from '@/domain/human-channel.ts';
 import type {
   AlertId,
   ConnectionId,
   CopyId,
   GroupId,
+  HumanAskId,
   MessageId,
   PersonId,
   SessionId,
@@ -232,6 +234,12 @@ export interface UnitOfWork {
   clearAlert(id: string, now: string): Promise<void>;
   updateAlertReason(id: string, reason: string, now: string): Promise<void>;
   countEscalations(groupId: GroupId, since: string): Promise<number>;
+  humanAskForAlert(alertId: AlertId): Promise<HumanAsk | null>;
+  insertHumanAsk(ask: HumanAsk): Promise<void>;
+  /** Change the reason of a pending attempt. False means no pending row changed. */
+  updateHumanAskReason(id: HumanAskId, reason: string): Promise<boolean>;
+  /** Set `accepted_at` only while the attempt is pending and still has this reason. */
+  acceptHumanAsk(id: HumanAskId, reason: string, acceptedAt: string): Promise<void>;
   /** The open alerts of the rules this release knows. */
   openAlerts(): Promise<AlertRecord[]>;
   /** The ids of every open alert, whatever its rule. */

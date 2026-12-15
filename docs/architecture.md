@@ -73,18 +73,18 @@ low-risk pull requests and gates higher-risk ones for a person. See
 
 Code is split into layers, and Biome fails the build when a layer imports one it must not.
 
-| Layer             | Responsibility                                                                                     | May depend on                              |
-| ----------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------ |
-| domain            | Types, ids, errors, and the task transition tables with the function that applies them             | Nothing else                               |
-| policy            | The permission table: which role may take which action, where                                      | domain                                     |
-| ports             | The interfaces the services need: storage, the platform adapter and the notifier                   | domain                                     |
-| core              | The services, including the usage poll, the reaper, and housekeeping, which run under the job lock | domain, policy, ports                      |
-| storage           | The Postgres store and its migrations                                                              | domain, ports                              |
-| platform adapters | One adapter per agent platform. Simulated, and Cursor cloud agents                                 | domain, ports                              |
-| notify            | Sends an alert notification to a webhook                                                           | domain, ports                              |
-| http              | Routes, credential checks, error mapping                                                           | domain, ports, core                        |
-| cli               | The `hivemind` command                                                                             | Nothing in the service. It talks over HTTP |
-| conformance       | A suite that checks an adapter against the platform contract                                       | domain, ports                              |
+| Layer             | Responsibility                                                                                       | May depend on                              |
+| ----------------- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| domain            | Types, ids, errors, and the task transition tables with the function that applies them               | Nothing else                               |
+| policy            | The permission table: which role may take which action, where                                        | domain                                     |
+| ports             | The interfaces the services need: storage, the platform adapter, the notifier, and the human channel | domain                                     |
+| core              | The services, including the usage poll, the reaper, and housekeeping, which run under the job lock   | domain, policy, ports                      |
+| storage           | The Postgres store and its migrations                                                                | domain, ports                              |
+| platform adapters | One adapter per agent platform. Simulated, and Cursor cloud agents                                   | domain, ports                              |
+| notify            | Sends an alert notification to a webhook                                                             | domain, ports                              |
+| http              | Routes, credential checks, error mapping                                                             | domain, ports, core                        |
+| cli               | The `hivemind` command                                                                               | Nothing in the service. It talks over HTTP |
+| conformance       | A suite that checks an adapter against the platform contract                                         | domain, ports                              |
 
 ```mermaid
 flowchart LR
@@ -132,6 +132,26 @@ The notifier port sends one notification, which is one flat object of string val
 and either returns or fails. The webhook notifier is the only implementation. It is optional: with
 no address set, nothing is sent. The service sets no timeout around it beyond the 10 seconds a
 delivery gets, and a failure never fails the usage poll that called it.
+
+### Human channel
+
+The human channel asks one person about one escalation. `ask` resolves only after the outside system
+has accepted the send. Core calls the port. With no channel configured, escalate only writes the
+alert, and a configured webhook still delivers that alert.
+
+The attempt is a row in `human_asks`, written in the same transaction as the alert, under the
+session's locks. The service calls `ask` after that transaction commits. The row stays pending
+until `ask` resolves. `accepted_at` is set only when the row is still pending and the reason is
+still the one that was sent. A rejection leaves it pending. The same reason calls `ask` again
+with the same attempt id. A new reason while it is pending updates the row, and `ask` is called
+only when that update changes a row. After `accepted_at` is set, a later escalate does not ask.
+There is no silence timer.
+
+The ask names the person who opened the group. This change does not assign a conversation id.
+The service does not route a reply to an agent and does not clear the escalation alert. A failure
+log or error carries the attempt id and an error code, and does not carry the channel address, a
+secret, the reason, or reply text. See
+[ADR 0013](adr/0013-an-escalation-asks-the-person-who-opened-the-group.md).
 
 ### Platform
 
@@ -376,7 +396,9 @@ leaves it alone, because the poll did not probe. It is critical, so a webhook re
 four hours and sends it ahead of a normal alert. `hivemind escalate` lets a session ask for
 help. It opens one `escalation` alert for the session, and it is the one request that writes an
 alert. A second call updates the reason, and the poll keeps the alert open until the session ends.
-A group may open ten escalations in an hour.
+A group may open ten escalations in an hour. When a human channel is configured, that request also
+records one attempt and asks the person who opened the group after the transaction commits. See
+[Human channel](#human-channel).
 
 After it sets the alerts, the poll sends one notification for each alert that is due, through the
 webhook when `HIVEMIND_WEBHOOK_URL` is set. An alert is notified at most once per reminder
@@ -401,8 +423,8 @@ as an internal channel.
 Housekeeping runs every 24 hours under its own job lock. A closed group is removed 90 days after
 it closed, or after the retention the process was started with, and only when no session is still
 starting, live, or released, and none still owes a
-final reading or a platform stop. Its tasks, history, messages, alerts, deliveries, and planned
-actions go in that same transaction, cleared alerts included. The same run then probes each
+final reading or a platform stop. Its tasks, history, messages, asks, alerts, deliveries, and
+planned actions go in that same transaction, cleared alerts included. The same run then probes each
 connection. A failed probe opens one critical `connection_failing` alert for that connection, and
 records the failure on the connection's job state; a later success clears the alert. The result is
 saved only while the run still holds the lock id. A run stops between groups, and then between

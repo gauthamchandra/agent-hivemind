@@ -109,6 +109,18 @@ async function deleteGroup(sql: Sql, groupId: string): Promise<void> {
   const targets = [groupId];
 
   await sql.query(
+    `DELETE FROM human_asks
+     WHERE session_id IN (SELECT id FROM sessions WHERE group_id = $1)
+        OR alert_id IN (
+          SELECT id FROM alerts
+          WHERE group_id = $1
+             OR target_id = $1
+             OR target_id IN (SELECT id FROM tasks WHERE group_id = $1)
+             OR target_id IN (SELECT id FROM sessions WHERE group_id = $1)
+        )`,
+    targets
+  );
+  await sql.query(
     `DELETE FROM alert_deliveries
      WHERE alert_id IN (
        SELECT id FROM alerts
