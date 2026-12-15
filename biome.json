@@ -140,7 +140,9 @@
                       "**/cli",
                       "**/cli/**",
                       "**/conformance",
-                      "**/conformance/**"
+                      "**/conformance/**",
+                      "**/human-channel",
+                      "**/human-channel/**"
                     ],
                     "message": "This layer cannot import that layer."
                   }
@@ -181,7 +183,9 @@
                       "**/cli",
                       "**/cli/**",
                       "**/conformance",
-                      "**/conformance/**"
+                      "**/conformance/**",
+                      "**/human-channel",
+                      "**/human-channel/**"
                     ],
                     "message": "This layer cannot import that layer."
                   }
@@ -222,7 +226,9 @@
                       "**/cli",
                       "**/cli/**",
                       "**/conformance",
-                      "**/conformance/**"
+                      "**/conformance/**",
+                      "**/human-channel",
+                      "**/human-channel/**"
                     ],
                     "message": "This layer cannot import that layer."
                   }
@@ -259,7 +265,9 @@
                       "**/cli",
                       "**/cli/**",
                       "**/conformance",
-                      "**/conformance/**"
+                      "**/conformance/**",
+                      "**/human-channel",
+                      "**/human-channel/**"
                     ],
                     "message": "This layer cannot import that layer."
                   }
@@ -298,7 +306,9 @@
                       "**/cli",
                       "**/cli/**",
                       "**/conformance",
-                      "**/conformance/**"
+                      "**/conformance/**",
+                      "**/human-channel",
+                      "**/human-channel/**"
                     ],
                     "message": "This layer cannot import that layer."
                   }
@@ -337,7 +347,9 @@
                       "**/cli",
                       "**/cli/**",
                       "**/conformance",
-                      "**/conformance/**"
+                      "**/conformance/**",
+                      "**/human-channel",
+                      "**/human-channel/**"
                     ],
                     "message": "This layer cannot import that layer."
                   }
@@ -376,7 +388,9 @@
                       "**/cli",
                       "**/cli/**",
                       "**/conformance",
-                      "**/conformance/**"
+                      "**/conformance/**",
+                      "**/human-channel",
+                      "**/human-channel/**"
                     ],
                     "message": "This layer cannot import that layer."
                   }
@@ -415,7 +429,9 @@
                       "**/cli",
                       "**/cli/**",
                       "**/conformance",
-                      "**/conformance/**"
+                      "**/conformance/**",
+                      "**/human-channel",
+                      "**/human-channel/**"
                     ],
                     "message": "This layer cannot import that layer."
                   }
@@ -452,7 +468,9 @@
                       "**/cli",
                       "**/cli/**",
                       "**/conformance",
-                      "**/conformance/**"
+                      "**/conformance/**",
+                      "**/human-channel",
+                      "**/human-channel/**"
                     ],
                     "message": "This layer cannot import that layer."
                   }
@@ -495,7 +513,9 @@
                       "**/cli",
                       "**/cli/**",
                       "**/conformance",
-                      "**/conformance/**"
+                      "**/conformance/**",
+                      "**/human-channel",
+                      "**/human-channel/**"
                     ],
                     "message": "This layer cannot import that layer."
                   }
@@ -536,7 +556,9 @@
                       "**/console",
                       "**/console/**",
                       "**/conformance",
-                      "**/conformance/**"
+                      "**/conformance/**",
+                      "**/human-channel",
+                      "**/human-channel/**"
                     ],
                     "message": "This layer cannot import that layer."
                   }
@@ -575,7 +597,48 @@
                       "**/console",
                       "**/console/**",
                       "**/cli",
-                      "**/cli/**"
+                      "**/cli/**",
+                      "**/human-channel",
+                      "**/human-channel/**"
+                    ],
+                    "message": "This layer cannot import that layer."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/human-channel/**", "!src/human-channel/**/*.test.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "**/policy",
+                      "**/policy/**",
+                      "**/core",
+                      "**/core/**",
+                      "**/storage",
+                      "**/storage/**",
+                      "**/platform",
+                      "**/platform/**",
+                      "**/identity",
+                      "**/identity/**",
+                      "**/http",
+                      "**/http/**",
+                      "**/console",
+                      "**/console/**",
+                      "**/cli",
+                      "**/cli/**",
+                      "**/conformance",
+                      "**/conformance/**"
                     ],
                     "message": "This layer cannot import that layer."
                   }

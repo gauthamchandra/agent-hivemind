@@ -82,6 +82,7 @@ Code is split into layers, and Biome fails the build when a layer imports one it
 | storage           | The Postgres store and its migrations                                                                | domain, ports                              |
 | platform adapters | One adapter per agent platform. Simulated, and Cursor cloud agents                                   | domain, ports                              |
 | notify            | Sends an alert notification to a webhook                                                             | domain, ports                              |
+| human-channel     | Sends one escalation ask as a signed POST                                                            | domain, ports, notify                      |
 | http              | Routes, credential checks, error mapping                                                             | domain, ports, core                        |
 | cli               | The `hivemind` command                                                                               | Nothing in the service. It talks over HTTP |
 | conformance       | A suite that checks an adapter against the platform contract                                         | domain, ports                              |
@@ -96,11 +97,14 @@ flowchart LR
   storage --> ports
   platform --> ports
   notify --> ports
+  humanchannel[human channel] --> ports
+  humanchannel --> notify
   conformance --> ports
   startup -.-> http
   startup -.-> storage
   startup -.-> platform
   startup -.-> notify
+  startup -.-> humanchannel
 ```
 
 Every layer except `cli` may also depend on `domain`. Arrows to it are left out of the picture.
@@ -152,6 +156,14 @@ The service does not route a reply to an agent and does not clear the escalation
 log or error carries the attempt id and an error code, and does not carry the channel address, a
 secret, the reason, or reply text. See
 [ADR 0013](adr/0013-an-escalation-asks-the-person-who-opened-the-group.md).
+
+The HTTP client lives in `human-channel`. Core cannot import it. Startup reads
+`HIVEMIND_HUMAN_CHANNEL_URL` and, when that address is set, `HIVEMIND_HUMAN_CHANNEL_SECRET`. An
+empty address leaves the channel off. The client POSTs the ask after commit and signs it the way
+the webhook signs a delivery. It calls the address check in `notify` again before the request, so
+the private-address rules stay the ones ADR 0008 states, and the call is cut off after 10 seconds.
+A status from 200 to 299 resolves `ask`. Any other result rejects, and the attempt stays pending.
+See [ADR 0014](adr/0014-a-human-channel-ask-is-one-signed-post.md).
 
 ### Platform
 
