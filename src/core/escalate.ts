@@ -10,6 +10,7 @@ import { lockOwned } from '@/core/session-lock.ts';
 import type { AlertRecord } from '@/domain/background-jobs.ts';
 import { escalationCap, escalationWindowMs } from '@/domain/background-jobs.ts';
 import { HivemindError } from '@/domain/errors.ts';
+import type { HumanAsk } from '@/domain/human-channel.ts';
 import type { GroupId, SessionId, WorkspaceId } from '@/domain/ids.ts';
 import { redactCredentials } from '@/domain/message.ts';
 import type { SessionRecord } from '@/domain/model.ts';
@@ -25,9 +26,14 @@ const reasonLimitBytes = 1024;
  *
  * <p>An escalation is the one alert that a request writes instead of the usage poll, so it is
  * written under the session's own locks, not under a job lock. The poll only keeps it open and
- * clears it. A session that sends the same reason again changes nothing, and a group opens at
- * most {@link escalationCap} escalations an hour, so a group whose sessions all escalate cannot
- * flood the alerts.
+ * clears it. A session that sends the same reason again leaves the alert as it is, and a group
+ * opens at most {@link escalationCap} escalations an hour, so a group whose sessions all escalate
+ * cannot flood the alerts.
+ *
+ * <p>When a human channel is configured, the same transaction records one pending attempt and
+ * {@code ask} runs after commit. {@code ask} resolving sets {@code acceptedAt}. A rejection leaves
+ * the attempt pending: the same reason retries that attempt, and a new reason updates the row.
+ * After the attempt is accepted, a later call does not ask. With no channel, no attempt is recorded.
  *
  * <p>The reason is capped in bytes, and only this service's own tokens are redacted from it.
  */
@@ -37,7 +43,7 @@ export async function escalateSession(
 ): Promise<AlertRecord> {
   const reason = redactCredentials(requireBoundedText(input.reason, 'reason', reasonLimitBytes));
 
-  return deps.store.transact(async tx => {
+  const recorded = await deps.store.transact(async tx => {
     const session = await lockOwned(tx, input.workspaceId, input.sessionId);
 
     refuseSessionThatCannotEscalate(session);
@@ -45,13 +51,18 @@ export async function escalateSession(
 
     const now = deps.clock.now();
     const existing = await tx.openAlertByKey('escalation', session.id);
+    const alert =
+      existing === null
+        ? await openWithinTheCap(deps, tx, session, reason, now)
+        : await updateReason(tx, existing, reason, now);
+    const ask = await askToSend(deps, tx, session, alert, reason, now);
 
-    if (existing !== null) return updateReason(tx, existing, reason, now);
-
-    await refuseWhenGroupOpenedItsEscalations(tx, session.group_id, now);
-
-    return openEscalation(deps, tx, session, reason, now);
+    return { alert, ask };
   });
+
+  if (recorded.ask !== null) await sendAsk(deps, recorded.ask);
+
+  return recorded.alert;
 }
 
 function refuseSessionThatCannotEscalate(session: SessionRecord): void {
@@ -77,6 +88,85 @@ async function requireAllowedToEscalate(tx: UnitOfWork, session: SessionRecord):
     targetStartedByCaller: false,
     targetTaskClosed: false,
   });
+}
+
+async function openWithinTheCap(
+  deps: ServiceDeps,
+  tx: UnitOfWork,
+  session: SessionRecord,
+  reason: string,
+  now: Date
+): Promise<AlertRecord> {
+  await refuseWhenGroupOpenedItsEscalations(tx, session.group_id, now);
+
+  return openEscalation(deps, tx, session, reason, now);
+}
+
+/**
+ * Record the attempt this escalation should send, or nothing when no channel is configured or the
+ * attempt is already accepted.
+ */
+async function askToSend(
+  deps: ServiceDeps,
+  tx: UnitOfWork,
+  session: SessionRecord,
+  alert: AlertRecord,
+  reason: string,
+  now: Date
+): Promise<HumanAsk | null> {
+  if (deps.humanChannel === undefined) return null;
+
+  const existing = await tx.humanAskForAlert(alert.id);
+
+  if (existing !== null && existing.acceptedAt !== null) return null;
+
+  if (existing !== null) {
+    if (existing.reason !== reason) await tx.updateHumanAskReason(existing.id, reason);
+
+    return { ...existing, reason };
+  }
+
+  const group = await tx.lockGroup(session.workspace_id, session.group_id);
+
+  if (group === null) {
+    throw new HivemindError('not_found', 'No group with that identifier is in this workspace.');
+  }
+
+  const ask: HumanAsk = {
+    id: deps.ids.humanAsk(),
+    workspaceId: session.workspace_id,
+    alertId: alert.id,
+    sessionId: session.id,
+    ownerPersonId: group.owner_person_id,
+    groupName: group.name,
+    reason,
+    openedAt: formatTime(now),
+    acceptedAt: null,
+  };
+
+  await tx.insertHumanAsk(ask);
+
+  return ask;
+}
+
+/**
+ * Hand the attempt to the channel. Resolving marks it accepted. A rejection leaves it pending.
+ */
+async function sendAsk(deps: ServiceDeps, ask: HumanAsk): Promise<void> {
+  const channel = deps.humanChannel;
+
+  if (channel === undefined) return;
+
+  try {
+    await channel.ask(ask);
+  } catch {
+    // A channel error can carry the reason, an address, or a secret. Report the id and the code.
+    console.warn(`Human ask ${ask.id} was not accepted (unavailable).`);
+
+    throw new HivemindError('unavailable', 'The ask was not accepted.', { attemptId: ask.id });
+  }
+
+  await deps.store.transact(tx => tx.acceptHumanAsk(ask.id, formatTime(deps.clock.now())));
 }
 
 async function updateReason(

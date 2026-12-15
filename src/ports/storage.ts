@@ -8,11 +8,13 @@ import type {
   PlannedAction,
   SessionJobState,
 } from '@/domain/background-jobs.ts';
+import type { HumanAsk } from '@/domain/human-channel.ts';
 import type {
   AlertId,
   ConnectionId,
   CopyId,
   GroupId,
+  HumanAskId,
   MessageId,
   PersonId,
   SessionId,
@@ -232,6 +234,10 @@ export interface UnitOfWork {
   clearAlert(id: string, now: string): Promise<void>;
   updateAlertReason(id: string, reason: string, now: string): Promise<void>;
   countEscalations(groupId: GroupId, since: string): Promise<number>;
+  humanAskForAlert(alertId: AlertId): Promise<HumanAsk | null>;
+  insertHumanAsk(ask: HumanAsk): Promise<void>;
+  updateHumanAskReason(id: HumanAskId, reason: string): Promise<void>;
+  acceptHumanAsk(id: HumanAskId, acceptedAt: string): Promise<void>;
   /** The open alerts of the rules this release knows. */
   openAlerts(): Promise<AlertRecord[]>;
   /** The ids of every open alert, whatever its rule. */

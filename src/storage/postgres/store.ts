@@ -6,6 +6,7 @@ import { alertDeliveries } from '@/storage/postgres/alert-deliveries.ts';
 import { connectionJobState } from '@/storage/postgres/connection-job-state.ts';
 import { groupRetention } from '@/storage/postgres/group-retention.ts';
 import { groupWork } from '@/storage/postgres/group-work.ts';
+import { humanAsks } from '@/storage/postgres/human-asks.ts';
 import { jobHousekeeping } from '@/storage/postgres/job-housekeeping.ts';
 import { jobLocks } from '@/storage/postgres/job-locks.ts';
 import { jobState } from '@/storage/postgres/job-state.ts';
@@ -137,6 +138,7 @@ function unitOfWork(sql: Sql): UnitOfWork {
     ...jobState(sql),
     ...connectionJobState(sql),
     ...alertDeliveries(sql),
+    ...humanAsks(sql),
     ...jobHousekeeping(sql),
     ...groupRetention(sql),
   });
