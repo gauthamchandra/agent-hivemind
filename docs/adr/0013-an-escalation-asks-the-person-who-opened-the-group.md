@@ -6,7 +6,7 @@ Accepted on 14 December 2026. The code lands with this decision. It adds a way t
 
 ## Context
 
-`hivemind escalate` opens one `escalation` alert for a live or released session. The reason is capped at 1,024 bytes, and this service's own tokens are redacted from it. A group opens at most ten of these in an hour. That cap is a debounce, so a rogue agent cannot make the person's phone buzz continuously. Ten an hour still lets a session change its reason. With a webhook configured, the usage poll sends that alert once and then every four hours for seven days. With no webhook, the alert row is the inbox.
+`hivemind escalate` opens one `escalation` alert for a live or released session. The reason is capped at 1,024 bytes, and this service's own tokens are redacted from it. A group opens at most ten of these in an hour. That cap is a debounce for new alerts, so a rogue agent cannot keep opening them and buzzing the person's phone. Ten an hour still lets a session change its reason. A pending ask sits outside that cap: the same reason sends again. With a webhook configured, the usage poll sends that alert once and then every four hours for seven days. With no webhook, the alert row is the inbox.
 
 That path can tell a person that a session is stuck. It cannot carry a person's answer back. The webhook delivery is the wrong record for an ask: ADR 0008 gives a delivery a reminder interval and an expiry, and an ask does not share that life.
 
