@@ -231,6 +231,8 @@ The service reads these variables:
 | `HIVEMIND_POSTGRES_URL`                | Connection string for the PostgreSQL spawn-gate test. The service does not read it.                            |
 | `HIVEMIND_WEBHOOK_URL`                 | Optional. Where alert notifications are sent. See [Receive alert notifications](#receive-alert-notifications). |
 | `HIVEMIND_WEBHOOK_SECRET`              | Required when the webhook address is set. Signs each notification.                                             |
+| `HIVEMIND_HUMAN_CHANNEL_URL`           | Optional. Where an escalation ask is sent. See [Ask a person](#ask-a-person).                                  |
+| `HIVEMIND_HUMAN_CHANNEL_SECRET`        | Required when the human channel address is set. Signs each ask. It is not the webhook secret.                  |
 | `CURSOR_API_KEY`                       | Optional. On a new database, start sessions on Cursor. An existing database keeps its saved adapter.           |
 
 In a second terminal, with the bootstrap key from the first:
@@ -313,6 +315,29 @@ alert that is due. With neither set, nothing is sent and the alert row is the in
 - **When it gives up.** A delivery that keeps failing is not sent late. It is dropped once it is a
   day old, once its alert has closed, or once its alert is too old for it: a first notification is
   sent only within a day of the alert opening, and a reminder only within a week.
+
+### Ask a person
+
+Set `HIVEMIND_HUMAN_CHANNEL_URL` and `HIVEMIND_HUMAN_CHANNEL_SECRET`. After an escalation alert
+commits, the service POSTs the ask to that URL. With no URL, escalate only writes the alert. The
+webhook, when one is set, still sends that alert on its own clock. A deployment can run either,
+both, or neither.
+
+The address rules are the [webhook's rules](#receive-alert-notifications), including the proxy
+rule. A URL the webhook would refuse stops startup, and the error does not repeat the URL. Each
+POST is cut off after 10 seconds. The client connects to an address that passed the check and does
+not follow a redirect.
+
+The body is one JSON object of strings: `attempt_id`, `workspace_id`, `alert_id`, `session_id`,
+`owner_person_id`, `group_name`, `reason`, and `opened_at`. `hivemind-timestamp` is the time of
+the send. `hivemind-signature` is `v1=` plus the hex HMAC-SHA256, keyed with
+`HIVEMIND_HUMAN_CHANNEL_SECRET`, of the timestamp, a dot, and the raw body. A status from 200 to
+299 accepts the send. Anything else leaves the attempt pending, and the same reason can post
+again.
+
+The service does not route a reply and does not clear the escalation alert. Logs and errors carry
+the attempt id and an error code. They do not carry the address, the secret, the body, or the
+person's id. The program that receives the ask is not in this repository.
 
 ## Client
 

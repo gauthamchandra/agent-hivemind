@@ -3,7 +3,7 @@ import { escalateSession } from '@/core/escalate.ts';
 import { endSession } from '@/core/session-end.ts';
 import { escalationCap } from '@/domain/background-jobs.ts';
 import { HivemindError } from '@/domain/errors.ts';
-import type { HumanAsk } from '@/domain/human-channel.ts';
+import { AskNotAccepted, type HumanAsk } from '@/domain/human-channel.ts';
 import { defaultWorkspaceId } from '@/domain/ids.ts';
 import type { HumanChannel } from '@/ports/human-channel.ts';
 import { team } from '@/testing/team.ts';
@@ -360,4 +360,44 @@ test('a failed ask reports an id and an error code without the reason, reply, ad
     expect(rendered).not.toContain(secretText);
     expect(logged).not.toContain(secretText);
   }
+});
+
+test('a failed ask logs the channel error code with the attempt id', async () => {
+  const reason = 'The invoice table needs a unique key';
+  const address = 'https://people.example/ask';
+  const secret = 'super-secret-value';
+  const ctx = await team();
+  const warned = spyOn(console, 'warn').mockImplementation(() => undefined);
+  let personId = '';
+
+  runAfterTest(() => warned.mockRestore());
+  ctx.deps.humanChannel = {
+    async ask(ask) {
+      personId = ask.ownerPersonId;
+
+      throw new AskNotAccepted(ask.id, 'timeout');
+    },
+  };
+
+  const error = await escalate(ctx, reason).then(
+    () => {
+      throw new Error('The ask should have failed.');
+    },
+    (caught: unknown) => caught
+  );
+  const stored = await attempts(ctx);
+  const attemptId = stored[0]?.id;
+  const logged = warned.mock.calls
+    .flat()
+    .map(part => String(part))
+    .join('\n');
+
+  expect(attemptId).toMatch(attemptIdPattern);
+  expect(error).toBeInstanceOf(HivemindError);
+  expect((error as HivemindError).code).toBe('unavailable');
+  expect(logged).toContain(`Human ask ${attemptId} was not accepted (timeout).`);
+  expect(logged).not.toContain(address);
+  expect(logged).not.toContain(secret);
+  expect(logged).not.toContain(reason);
+  expect(logged).not.toContain(personId);
 });

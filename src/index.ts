@@ -12,6 +12,7 @@ import { HivemindError } from '@/domain/errors.ts';
 import { type ConnectionId, createIds, defaultWorkspaceId } from '@/domain/ids.ts';
 import { formatTime } from '@/domain/time.ts';
 import { startHttp } from '@/http/server.ts';
+import { humanChannelFromEnv } from '@/human-channel/client.ts';
 import { webhookNotifierFromEnv } from '@/notify/webhook.ts';
 import { adapterNameForNewConnection, platformsFor } from '@/platform/select.ts';
 import { systemClock } from '@/ports/clock.ts';
@@ -32,18 +33,22 @@ export async function startHivemind(options?: {
   cursorApiKey?: string;
   /** Tests point this at a local server. The process entry leaves it unset. */
   cursorBaseUrl?: string;
+  /** Tests pass an environment so they do not change `process.env`. */
+  env?: Record<string, string | undefined>;
 }): Promise<{
   url: string;
   port: number;
   bootstrapSecret: string | null;
   stop: () => Promise<void>;
 }> {
-  const notifier = webhookNotifierFromEnv(process.env);
+  const env = options?.env ?? process.env;
+  const notifier = webhookNotifierFromEnv(env);
+  const humanChannel = humanChannelFromEnv(env);
   const dataDir = options?.dataDir === undefined ? '.hivemind' : options.dataDir;
   const database = dataDir === null ? new PGlite() : new PGlite(dataDir);
 
   try {
-    return await listen(database, options, notifier);
+    return await listen(database, options, notifier, humanChannel);
   } catch (error) {
     await database.close();
     throw error;
@@ -61,7 +66,8 @@ async function listen(
         cursorBaseUrl?: string;
       }
     | undefined,
-  notifier: ReturnType<typeof webhookNotifierFromEnv>
+  notifier: ReturnType<typeof webhookNotifierFromEnv>,
+  humanChannel: ReturnType<typeof humanChannelFromEnv>
 ): Promise<{
   url: string;
   port: number;
@@ -76,6 +82,7 @@ async function listen(
     ids: createIds(systemClock, systemRandom),
     responseKey: configuredResponseKey(options?.responseKey),
     closedGroupRetentionMs: options?.closedGroupRetentionMs ?? defaultClosedGroupRetentionMs,
+    ...(humanChannel === null ? {} : { humanChannel }),
   };
   const apiKey = options?.cursorApiKey?.trim() || null;
 

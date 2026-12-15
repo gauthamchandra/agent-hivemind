@@ -316,7 +316,11 @@ pending updates the row, and `ask` is called only when that update changes a row
 is accepted, a later escalate does not call `ask`. The alert reason can still change. There is no
 silence timer. The ask names the person who opened the group. This change does not assign a
 conversation id. The service does not route a reply and does not clear the alert. With no channel
-configured, no attempt is recorded.
+configured, no attempt is recorded. The configured channel POSTs the ask to
+`HIVEMIND_HUMAN_CHANNEL_URL`. The signature covers the timestamp, a dot, and the raw body.
+The call is cut off after 10 seconds. A status from 200 to 299 resolves the ask. Any other
+result leaves the attempt pending. See
+[ADR 0014](adr/0014-a-human-channel-ask-is-one-signed-post.md).
 
 ## Groups
 

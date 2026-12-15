@@ -1,3 +1,5 @@
+import { HivemindError } from '@/domain/errors.ts';
+
 const refusedIpv4: readonly (readonly [string, number])[] = [
   ['0.0.0.0', 8],
   ['10.0.0.0', 8],
@@ -24,9 +26,11 @@ export function checkWebhookTarget(target: URL): void {
   const host = hostOf(target);
 
   if (target.protocol === 'http:' && isLoopback(host)) return;
-  if (target.protocol !== 'https:') throw new Error('The webhook address must use https.');
+  if (target.protocol !== 'https:') {
+    throw refusal('The webhook address must use https.', 'https_required');
+  }
   if (isBlockedName(host) || isBlockedAddress(host)) {
-    throw new Error('The webhook address is not a public network.');
+    throw refusal('The webhook address is not a public network.', 'not_public');
   }
 }
 
@@ -51,7 +55,7 @@ export async function checkedAddresses(
   const answer = await resolve(host);
 
   if (answer.length === 0 || !answer.every(isPublicAddress)) {
-    throw new Error('The webhook address is not a public network.');
+    throw refusal('The webhook address is not a public network.', 'not_public');
   }
 
   return [...answer.filter(isIpv4), ...answer.filter(address => !isIpv4(address))];
@@ -240,4 +244,47 @@ function isNat64(bytes: Uint8Array): boolean {
 
 function zeros(bytes: Uint8Array, from: number, until: number): boolean {
   return bytes.slice(from, until).every(byte => byte === 0);
+}
+
+function refusal(message: string, code: string): Error {
+  return Object.assign(new Error(message), { code });
+}
+
+/**
+ * Refuse an http address while Bun would send it through {@code HTTP_PROXY} in the clear.
+ *
+ * <p>Bun matches {@code NO_PROXY} against the address in the request as it is written in the URL, so
+ * only {@code *} or that exact address, bracketed for IPv6, keeps the request direct. That address
+ * is the one the request uses, so {@code localhost} counts as 127.0.0.1. https goes through its own
+ * tunnel and is not refused. Bun reads the lowercase variable of each pair first, and a lowercase
+ * variable that is empty still wins over an uppercase one that is set. The message names
+ * {@code variable} and does not repeat the address.
+ */
+export function refusePlainHttpThroughProxy(
+  target: URL,
+  env: Record<string, string | undefined>,
+  variable: string
+): void {
+  if (target.protocol !== 'http:') return;
+
+  const proxy = lowercaseFirst(env, 'http_proxy');
+
+  if (proxy === undefined || proxy === '') return;
+
+  const exempt = (lowercaseFirst(env, 'no_proxy') ?? '')
+    .split(',')
+    .map(entry => entry.trim().toLowerCase());
+  const address = httpRequestAddress(target);
+  const requestHost = (address.includes(':') ? `[${address}]` : address).toLowerCase();
+
+  if (exempt.includes('*') || exempt.includes(requestHost)) return;
+
+  throw new HivemindError(
+    'unavailable',
+    `${variable} cannot be an http address while HTTP_PROXY is set, because the request would go through the proxy unencrypted. Use https, or add the host to NO_PROXY.`
+  );
+}
+
+function lowercaseFirst(env: Record<string, string | undefined>, lowercaseName: string) {
+  return env[lowercaseName] ?? env[lowercaseName.toUpperCase()];
 }

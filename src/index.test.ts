@@ -82,6 +82,36 @@ test('a restarted process keeps the connection that existing groups use', async 
   expect(againBody.group.connection_id).toBe(createdBody.group.connection_id);
 });
 
+test('a human channel address that is not public stops startup and the error does not repeat it', async () => {
+  const url = 'https://10.9.8.7/asks';
+  const channelSecret = 'channel-secret-not-in-the-error';
+  let started: { stop: () => Promise<void> } | undefined;
+
+  try {
+    started = await startHivemind({
+      port: 0,
+      dataDir: null,
+      responseKey: testResponseKey,
+      env: {
+        HIVEMIND_HUMAN_CHANNEL_URL: url,
+        HIVEMIND_HUMAN_CHANNEL_SECRET: channelSecret,
+      },
+    });
+  } catch (error) {
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toBe('HIVEMIND_HUMAN_CHANNEL_URL is not a public network.');
+    expect(String(error)).not.toContain('10.9.8.7');
+    expect(String(error)).not.toContain(channelSecret);
+    expect(String(error)).not.toContain(url);
+
+    return;
+  } finally {
+    await started?.stop();
+  }
+
+  expect(started).toBeUndefined();
+});
+
 test('a cursor connection does not start again without its key', async () => {
   const directory = await createTemporaryDirectory();
   const first = await startHivemindAfterTest({
