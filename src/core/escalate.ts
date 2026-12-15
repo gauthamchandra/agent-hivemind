@@ -10,7 +10,7 @@ import { lockOwned } from '@/core/session-lock.ts';
 import type { AlertRecord } from '@/domain/background-jobs.ts';
 import { escalationCap, escalationWindowMs } from '@/domain/background-jobs.ts';
 import { HivemindError } from '@/domain/errors.ts';
-import type { HumanAsk } from '@/domain/human-channel.ts';
+import { AskNotAccepted, type HumanAsk } from '@/domain/human-channel.ts';
 import type { GroupId, SessionId, WorkspaceId } from '@/domain/ids.ts';
 import { redactCredentials } from '@/domain/message.ts';
 import type { SessionRecord } from '@/domain/model.ts';
@@ -166,9 +166,11 @@ async function sendAsk(deps: ServiceDeps, ask: HumanAsk): Promise<void> {
 
   try {
     await channel.ask(ask);
-  } catch {
-    // A channel error can carry the reason, an address, or a secret. Report the id and the code.
-    console.warn(`Human ask ${ask.id} was not accepted (unavailable).`);
+  } catch (error) {
+    // A channel error can carry the reason, an address, or a secret. Log only a safe code.
+    const code = error instanceof AskNotAccepted ? error.failureCode : 'unavailable';
+
+    console.warn(`Human ask ${ask.id} was not accepted (${code}).`);
 
     throw new HivemindError('unavailable', 'The ask was not accepted.', { attempt_id: ask.id });
   }

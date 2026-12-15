@@ -22,7 +22,7 @@ The address check is the one ADR 0008 states, called again before the request. h
 
 A response from 200 to 299 resolves `ask`, and 204 is the acceptance this contract uses. Any other status, a redirect, a failed connection, or a timeout rejects. The attempt stays pending, as ADR 0013 decides. The service does not route a reply, does not assign a conversation id, and does not clear the escalation alert.
 
-A log line or an error from this path carries the attempt id and an error code. It does not carry the channel address, the secret, the body, the reason, or the person's id.
+A log line carries the attempt id and the channel's error code, such as a timeout, an HTTP status, or a refused address. A failure that does not carry that code is logged as unavailable, so the log does not copy an address, a secret, the body, the reason, or the person's id. The caller still receives unavailable and the attempt id.
 
 For example, a live implementer on the group "billing" escalates because the invoice table needs a unique key. The service commits the alert and attempt `hask_01HZ6K2Q8N7P4R3S5T7VWXYZ12`, then POSTs that ask to the configured URL with `hivemind-signature` over the timestamp and the raw body. The receiver returns 204, and the service sets `accepted_at`. If the URL is `https://10.0.0.1/asks`, startup stops. The error says the address is not a public network, and it does not include `10.0.0.1` or the secret. No request is sent.
 

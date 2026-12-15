@@ -1,5 +1,5 @@
 import { HivemindError } from '@/domain/errors.ts';
-import type { HumanAsk } from '@/domain/human-channel.ts';
+import { AskNotAccepted, type HumanAsk } from '@/domain/human-channel.ts';
 import { formatTime } from '@/domain/time.ts';
 import { checkWebhookTarget, refusePlainHttpThroughProxy } from '@/notify/address.ts';
 import { failureCode, postSigned, type SignedPostOptions } from '@/notify/signed-post.ts';
@@ -36,7 +36,7 @@ export function createHumanChannel(options: HumanChannelOptions): HumanChannel {
           formatTime(new Date())
         );
       } catch (error) {
-        throw new Error(`Human ask ${ask.id} was not accepted (${failureCode(error)}).`);
+        throw new AskNotAccepted(ask.id, failureCode(error));
       }
     },
   };

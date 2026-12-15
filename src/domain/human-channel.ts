@@ -1,5 +1,7 @@
 import type { AlertId, HumanAskId, PersonId, SessionId, WorkspaceId } from '@/domain/ids.ts';
 
+const loggedFailureCode = /^[A-Za-z0-9_]{1,64}$/;
+
 /**
  * One attempt to ask the person who opened a group about an escalation.
  *
@@ -17,3 +19,21 @@ export type HumanAsk = {
   openedAt: string;
   acceptedAt: string | null;
 };
+
+/**
+ * The channel did not accept an ask.
+ *
+ * <p>The code is safe to log. A code that is not that shape becomes {@code unknown}, so an address,
+ * a secret, the reason, or a person's id cannot be stored on the error.
+ */
+export class AskNotAccepted extends Error {
+  readonly failureCode: string;
+
+  constructor(attemptId: HumanAskId, failureCode: string) {
+    const code = loggedFailureCode.test(failureCode) ? failureCode : 'unknown';
+
+    super(`Human ask ${attemptId} was not accepted (${code}).`);
+    this.name = 'AskNotAccepted';
+    this.failureCode = code;
+  }
+}
