@@ -423,8 +423,8 @@ as an internal channel.
 Housekeeping runs every 24 hours under its own job lock. A closed group is removed 90 days after
 it closed, or after the retention the process was started with, and only when no session is still
 starting, live, or released, and none still owes a
-final reading or a platform stop. Its tasks, history, messages, alerts, deliveries, and planned
-actions go in that same transaction, cleared alerts included. The same run then probes each
+final reading or a platform stop. Its tasks, history, messages, asks, alerts, deliveries, and
+planned actions go in that same transaction, cleared alerts included. The same run then probes each
 connection. A failed probe opens one critical `connection_failing` alert for that connection, and
 records the failure on the connection's job state; a later success clears the alert. The result is
 saved only while the run still holds the lock id. A run stops between groups, and then between
