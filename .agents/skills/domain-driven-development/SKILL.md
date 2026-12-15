@@ -57,13 +57,13 @@ table. A new table, kind or status needs a written reason why the existing one d
 
 ## SOLID, in practice
 
-| Principle | What it means | Example |
-| --- | --- | --- |
-| Single responsibility | One reason to change: the domain rule, the storage, the wire format, or the vendor quirk. | An `OrderService` that validates, prices, saves and emails has four reasons to change. Split on those seams. |
-| Open/closed | A new case is a new member of a closed set or a new row in a table. The compiler lists every place to touch. | A new payment method is a new union member. A `switch` with an exhaustiveness check fails to compile until every case handles it. |
-| Liskov | Anything behind an interface does what the interface promises. | Every `PaymentGateway`, the test fake included, passes the same contract tests. |
-| Interface segregation | A unit asks for what it uses, not the whole dependency. | A function that reads an order's total takes the total or a read-only view, not the whole repository. |
-| Dependency inversion | Inner layers depend on abstractions. One composition root, the place that starts the program, wires the concrete parts. | Pricing rules import no database client and no HTTP library. |
+| Principle             | What it means                                                                                                           | Example                                                                                                                           |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Single responsibility | One reason to change: the domain rule, the storage, the wire format, or the vendor quirk.                               | An `OrderService` that validates, prices, saves and emails has four reasons to change. Split on those seams.                      |
+| Open/closed           | A new case is a new member of a closed set or a new row in a table. The compiler lists every place to touch.            | A new payment method is a new union member. A `switch` with an exhaustiveness check fails to compile until every case handles it. |
+| Liskov                | Anything behind an interface does what the interface promises.                                                          | Every `PaymentGateway`, the test fake included, passes the same contract tests.                                                   |
+| Interface segregation | A unit asks for what it uses, not the whole dependency.                                                                 | A function that reads an order's total takes the total or a read-only view, not the whole repository.                             |
+| Dependency inversion  | Inner layers depend on abstractions. One composition root, the place that starts the program, wires the concrete parts. | Pricing rules import no database client and no HTTP library.                                                                      |
 
 An interface is justified where a layer must not see a detail, such as domain rules that must
 not see SQL. Inside one layer, two classes behind one interface are not a boundary. They are
@@ -86,15 +86,15 @@ the single-implementation interface the rule above rules out.
 
 ## Smells and the seam that fixes each
 
-| Smell | Seam |
-| --- | --- |
-| A service validates, decides, writes and notifies in one flow. | Split on the reason to change: a pure decision, then an orchestration that calls it. |
-| A rule is repeated in every caller or every test. | Put it once at the seam all callers pass through, such as the data-access wrapper or a shared guard. |
-| Client code builds URLs, paths or raw payloads. | A named client method (`sendMessage`, `listInbox`). Callers do not learn the wire format. |
-| A "flag over config over default" rule is re-resolved in each consumer. | Resolve it once, at the edge that parses the input. |
-| An `if` chain compares one value to three or more literals. | A `switch` over a closed type, with an exhaustiveness check. |
-| A file was split into many small files only to pass a size limit. | Split on a seam, not on line count. A limit is a ceiling, not a target. If the change is still too big, split the pull request. |
-| A new kind of thing gets its own table and history beside a similar one. | Scope the existing record, or write down why it cannot work. |
+| Smell                                                                    | Seam                                                                                                                            |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
+| A service validates, decides, writes and notifies in one flow.           | Split on the reason to change: a pure decision, then an orchestration that calls it.                                            |
+| A rule is repeated in every caller or every test.                        | Put it once at the seam all callers pass through, such as the data-access wrapper or a shared guard.                            |
+| Client code builds URLs, paths or raw payloads.                          | A named client method (`sendMessage`, `listInbox`). Callers do not learn the wire format.                                       |
+| A "flag over config over default" rule is re-resolved in each consumer.  | Resolve it once, at the edge that parses the input.                                                                             |
+| An `if` chain compares one value to three or more literals.              | A `switch` over a closed type, with an exhaustiveness check.                                                                    |
+| A file was split into many small files only to pass a size limit.        | Split on a seam, not on line count. A limit is a ceiling, not a target. If the change is still too big, split the pull request. |
+| A new kind of thing gets its own table and history beside a similar one. | Scope the existing record, or write down why it cannot work.                                                                    |
 
 ## Check before you finish
 

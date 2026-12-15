@@ -35,15 +35,15 @@ private DirectoryGroupMapping converge(UUID mappingId) {
 }
 ```
 
-- Extract small helpers whenever doing so makes the caller read as English — even when the helper is called from exactly one place. Extraction serves the reader of the *caller*, not reuse.
+- Extract small helpers whenever doing so makes the caller read as English — even when the helper is called from exactly one place. Extraction serves the reader of the _caller_, not reuse.
 - Guards get named predicates too, so the guard is a sentence instead of a boolean expression the reader must decode: `if (isStaleAdd(member, eventAt))`. If a guard would need a comment to explain the condition, the condition belongs inside a named predicate — the name is the comment.
-- Long methods need an explicit reason. Acceptable: a declarative pipeline that *is* the operational sequence, or a single algorithm that is genuinely one thought. Not acceptable: tangled flow that could be named steps.
+- Long methods need an explicit reason. Acceptable: a declarative pipeline that _is_ the operational sequence, or a single algorithm that is genuinely one thought. Not acceptable: tangled flow that could be named steps.
 
 ### Naming
 
 - Variable names describe **what the value is for in this context**, not just the type: `arnsOfTransactionsAlreadyPublished`, `possibleError`, `jobTimeout`.
 - Method names pick the right verb: `get*` for cheap reads, `find*` for lookups that may miss, `require*` for fetch-or-throw, `ensure*` for idempotent writes, `validate*` for checks that report errors, `is*`/`has*`/`skip*` for predicates.
-- Be verbose when verbosity carries meaning; a name that reads as a sentence is correct. No abbreviations beyond domain-standard ones. But if a name is getting long because the method does too many things, fix the *method*.
+- Be verbose when verbosity carries meaning; a name that reads as a sentence is correct. No abbreviations beyond domain-standard ones. But if a name is getting long because the method does too many things, fix the _method_.
 - Match the naming idioms already in the codebase. Don't invent parallel suffixes.
 
 ### Comments
@@ -85,9 +85,9 @@ Write every commit body as if a tired teammate reads it during an incident years
 - Include a body unless the change is genuinely trivial. Wrap at ~72 chars in commits.
 - Answer **why this change exists**, never **what lines moved** — the diff shows the what. Structure causally: empirical observation → trade-off → decision → user-facing rationale.
 - Prose, not bullet salad. Bullets only for genuinely enumerable things (affected services, rollout steps).
-- For bug fixes that overturn an assumption: state the assumption, the counter-evidence, your speculation flagged *as* speculation, and the recommended fix with a link.
+- For bug fixes that overturn an assumption: state the assumption, the counter-evidence, your speculation flagged _as_ speculation, and the recommended fix with a link.
 - Keep the evidence that establishes causality, cut the rest. One decisive number beats a paragraph of narrative; investigation dead-ends and chronology are almost never worth a line.
-- A PR description is not a transcript of the investigation. Lead with the mental model in plain English before any class name. Three paragraphs or fewer in the "why" section; length tracks the complexity of the *why*, never the size of the change.
+- A PR description is not a transcript of the investigation. Lead with the mental model in plain English before any class name. Three paragraphs or fewer in the "why" section; length tracks the complexity of the _why_, never the size of the change.
 - Anything the reader must act on — a mitigation to apply now, a rollback hazard, a follow-up ticket — goes in a single bolded callout (`**NOTE**:`, `**IMPORTANT**:`, `**LIMITATIONS:**`), not buried mid-paragraph.
 
 ### Voice
@@ -108,7 +108,7 @@ Sections in this order, each building on the last; none reordered. Delete a sect
 
 1. **Why do this.** Plain language, no jargon — what the system does today and why anyone should care. A reader with zero context must get through this section.
 2. **The 10,000-foot view.** One diagram or a short numbered description of the whole flow, before any detail lands.
-3. **The problems.** Numbered, named subproblems. Each: how the mechanism works today → why it breaks → what it costs. Explain the mechanism *before* critiquing it; name root causes, not symptoms. "See `address.go`" is evidence, not explanation.
+3. **The problems.** Numbered, named subproblems. Each: how the mechanism works today → why it breaks → what it costs. Explain the mechanism _before_ critiquing it; name root causes, not symptoms. "See `address.go`" is evidence, not explanation.
 4. **Proposed solution.** Tenets first — the principles the design must satisfy — then the new 10,000-foot view.
 5. **Anticipated questions.** Headings phrased as the reader's own questions ("What about backfilling?"). Edge cases and rejected alternatives live here.
 6. **The numbers.** Every assumption stated, arithmetic shown. A figure is meaningless until the reader sees the inputs.
@@ -151,7 +151,7 @@ Before submitting, read the artifact once as the coldest reasonable reader:
 
 ---
 
-## What this skill is *not*
+## What this skill is _not_
 
 - Not licence for 60-character method names or single-use wrapper types by reflex — verbose names solve a naming problem; if a name is long because the method does too much, fix the method.
 - Not a license to introduce abstractions just to unify signatures — new types need genuine domain value.

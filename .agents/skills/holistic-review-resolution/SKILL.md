@@ -52,6 +52,7 @@ A complete fix must address all confirmed manifestations
 within the authorized scope.
 
 Do not:
+
 - Special-case the exact example in the review comment
 - Add redundant guards that conceal a broken abstraction
 - Duplicate a fix across callers when a shared fix is safer
@@ -64,12 +65,14 @@ Do not:
 Classify the proposed fix:
 
 LOCAL:
+
 - Contained within the affected component
 - Preserves existing contracts and architecture
 - No significant new dependencies or behavioral changes
 - Proceed autonomously
 
 CROSS-CUTTING:
+
 - Requires changes across multiple components but remains
   within the original task's intended behavior
 - Proceed only if the changes are bounded and clearly
@@ -77,6 +80,7 @@ CROSS-CUTTING:
 - Otherwise escalate
 
 ARCHITECTURAL:
+
 - Changes public interfaces or shared contracts
 - Introduces or replaces architectural abstractions
 - Alters persistence models, data flows, or ownership
