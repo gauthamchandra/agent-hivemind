@@ -154,7 +154,7 @@ There is no silence timer.
 The ask names the person who opened the group. This change does not assign a conversation id.
 The service does not route a reply to an agent and does not clear the escalation alert. A failure
 log or error carries the attempt id and an error code, and does not carry the channel address, a
-secret, the reason, or reply text. See
+secret, the reason, the person's id, or reply text. See
 [ADR 0013](adr/0013-an-escalation-asks-the-person-who-opened-the-group.md).
 
 The HTTP client lives in `human-channel`. Core cannot import it. Startup reads
