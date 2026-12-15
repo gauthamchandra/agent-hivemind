@@ -6,11 +6,11 @@ Accepted on 14 December 2026. The code lands with this decision. It adds a way t
 
 ## Context
 
-`hivemind escalate` opens one `escalation` alert for a live or released session. The reason is capped at 1,024 bytes, and this service's own tokens are redacted from it. A group opens at most ten of these in an hour. That cap is a debounce. A person has one phone, and a session that escalates on every turn must not keep it buzzing. Ten an hour still lets a session change its reason. With a webhook configured, the usage poll sends that alert once and then every four hours for seven days. With no webhook, the alert row is the inbox.
+`hivemind escalate` opens one `escalation` alert for a live or released session. The reason is capped at 1,024 bytes, and this service's own tokens are redacted from it. A group opens at most ten of these in an hour. That cap is a debounce, so a rogue agent cannot make the person's phone buzz continuously. Ten an hour still lets a session change its reason. With a webhook configured, the usage poll sends that alert once and then every four hours for seven days. With no webhook, the alert row is the inbox.
 
 That path can tell a person that a session is stuck. It cannot carry a person's answer back. The webhook delivery is the wrong record for an ask: ADR 0008 gives a delivery a reminder interval and an expiry, and an ask does not share that life.
 
-A person usually has one phone number or one email address, so every agent that asks them shares that one channel. Five agents that need help, in a group of fifty, still reach that one address. A reply lands in one shared inbox. This change does not read that inbox and does not choose which agent a sentence is for. A later design might let each agent read the inbox, or might add an agent whose job is to deliver the sentence. That match is lossy: the sentence can be given to the wrong agent. The service does not route a reply, and it does not clear the alert because a person wrote something.
+A person usually has one phone number or one email address, so many agents share that one channel. Minting an address for each agent is out of scope. Five agents that need help, in a group of fifty, still reach that one address. A later reply lands in one shared inbox. An agent may read that inbox itself, or a future mailman may dispatch it. That dispatch can deliver a reply to the wrong agent. This change does not read the inbox, does not add the mailman, and does not route a reply. It does not clear the alert because a person wrote something.
 
 ## Decision
 

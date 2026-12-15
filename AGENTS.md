@@ -242,7 +242,7 @@ Relative imports within a module are fine. Prefer `@/` when crossing package roo
 
 An ADR uses Michael Nygard's sections: title, status, context, decision, consequences. Include one concrete example in the decision. Do not add other headings.
 
-A decision that is a sequence of steps states those steps as a numbered list, in the Decision section, and includes one mermaid diagram of that sequence there. The list and the diagram do not get their own headings.
+When a doc explains a process of several steps, write the steps as a numbered list and include one mermaid diagram of that sequence. In an ADR the list and the diagram stay in the Decision section, and they do not get their own headings.
 
 Name a later ADR only when it supersedes this one. That link sits on the old ADR. An ADR that only builds on an earlier one does not point forward. `src/docs/adr-links.test.ts` enforces this.
 
