@@ -14,7 +14,10 @@ export type ServiceDeps = {
   responseKey: string;
   /** How long a closed group is kept. Startup resolves this once. */
   closedGroupRetentionMs: number;
-  /** Asks a person about an escalation. Absent means escalate only opens the alert. */
+  /**
+   * Asks a person about an escalation when set.
+   * When absent, the escalation alert is still opened and no ask is recorded.
+   */
   humanChannel?: HumanChannel;
 };
 

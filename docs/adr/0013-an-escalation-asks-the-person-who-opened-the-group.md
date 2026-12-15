@@ -6,15 +6,43 @@ Accepted on 14 December 2026. The code lands with this decision. It adds a way t
 
 ## Context
 
-`hivemind escalate` opens one `escalation` alert for a live or released session. The reason is capped at 1,024 bytes, and this service's own tokens are redacted from it. A group opens at most ten of these in an hour. With a webhook configured, the usage poll sends that alert once and then every four hours for seven days. With no webhook, the alert row is the inbox.
+`hivemind escalate` opens one `escalation` alert for a live or released session. The reason is capped at 1,024 bytes, and this service's own tokens are redacted from it. A group opens at most ten of these in an hour. That cap is a debounce. A person has one phone, and a session that escalates on every turn must not keep it buzzing. Ten an hour still lets a session change its reason. With a webhook configured, the usage poll sends that alert once and then every four hours for seven days. With no webhook, the alert row is the inbox.
 
-That path can tell a person that a session is stuck. It cannot carry a person's answer back. The webhook delivery is the wrong record for an ask: ADR 0008 gives a delivery a reminder interval and an expiry, and an ask does not share that life. The service does not route a reply to an agent, and it does not clear the alert because a person wrote something.
+That path can tell a person that a session is stuck. It cannot carry a person's answer back. The webhook delivery is the wrong record for an ask: ADR 0008 gives a delivery a reminder interval and an expiry, and an ask does not share that life.
+
+A person usually has one phone number or one email address, so every agent that asks them shares that one channel. Five agents that need help, in a group of fifty, still reach that one address. A reply lands in one shared inbox. This change does not read that inbox and does not choose which agent a sentence is for. A later design might let each agent read the inbox, or might add an agent whose job is to deliver the sentence. That match is lossy: the sentence can be given to the wrong agent. The service does not route a reply, and it does not clear the alert because a person wrote something.
 
 ## Decision
 
 A human channel is the port the service calls to ask a person. It has one method, `ask`. `ask` resolves only after the outside system has accepted the send. The service does not import a channel SDK and does not name a channel product. The program that talks to the person lives in another repository.
 
-`escalateSession` writes the alert and, when a channel is configured, one row in `human_asks`, in the transaction it already holds. The row is pending: `opened_at` is set and `accepted_at` is null. The service calls `ask` only after that transaction commits. When `ask` resolves, the service sets `accepted_at` only if the row is still pending and its reason is still the reason that was sent. When `ask` rejects, the row stays pending. A later escalate with the same reason calls `ask` again with the same attempt id. A new reason while the row is pending updates that row, and `ask` is called only when that update changes a row. After `accepted_at` is set, a later escalate does not call `ask`, whether the reason is the same or new. There is no silence timer, and the row has no `unanswered_at`. An alert has one attempt.
+When a channel is configured, one escalation runs in this order:
+
+1. The service redacts its own tokens from the reason. It refuses the call if the session cannot escalate, or if the group has already opened its ten escalations for the hour.
+2. In the transaction it already holds, it opens or updates the `escalation` alert and writes one `human_asks` row. The row is pending: `opened_at` is set and `accepted_at` is null. A new reason while that row is pending updates it. The same reason leaves the row as it is.
+3. The transaction commits. The service does not call anyone inside it.
+4. The service calls `ask`.
+5. If `ask` resolves, and the row is still pending with the reason that was sent, the service sets `accepted_at`. If `ask` rejects, or the reason no longer matches, the row stays pending.
+6. The same reason, while the row is pending, calls `ask` again with the same attempt id. A new reason calls `ask` only when that update changed a row. After `accepted_at` is set, a later escalate does not call `ask`.
+
+```mermaid
+sequenceDiagram
+  participant Session
+  participant Service
+  participant Channel
+  Session->>Service: escalate
+  Service->>Service: commit the alert and the pending ask
+  Service->>Channel: ask
+  alt the send is accepted and the reason is unchanged
+    Channel-->>Service: resolve
+    Service->>Service: set accepted_at
+  else the send is rejected, or the reason changed
+    Channel-->>Service: reject, or the reason no longer matches
+    Service->>Service: leave the ask pending
+  end
+```
+
+There is no silence timer, and the row has no `unanswered_at`. An alert has one attempt.
 
 With no channel configured, the service writes no attempt. Escalate opens or updates the alert and nothing else, which is the behavior ADR 0007 describes. The webhook in ADR 0008 is unchanged, and a deployment can run the webhook, the human channel, both, or neither.
 
