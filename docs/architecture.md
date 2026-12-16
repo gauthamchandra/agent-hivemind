@@ -188,7 +188,7 @@ list while that time is not more than 12 hours before the service clock. When no
 or the stored time is older than 12 hours, the service asks `listModels` on the adapter the
 connection row selected and replaces the row. A model the platform adds during those 12 hours is
 absent until the next load that fetches. Session start does not load the catalog. See
-[ADR 0015](adr/0015-the-model-catalog-is-cached-for-twelve-hours.md).
+[ADR 0015](adr/0015-the-next-read-fetches-the-model-catalog-when-its-stored-row-is-missing-or-stale.md).
 
 Failures carry one of six classes: `auth`, `rate_limited`, `quota`, `invalid`, `not_found`,
 `unavailable`. A message never carries a credential, a prompt, or a message body. The first

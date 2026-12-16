@@ -240,6 +240,8 @@ Relative imports within a module are fine. Prefer `@/` when crossing package roo
 
 ## ADRs
 
+An ADR records a significant architectural decision. It does not record a small decision or a tunable value. What counts as significant, and what is a setting, is in [CONTRIBUTING.md](CONTRIBUTING.md#architecture-decisions).
+
 An ADR uses Michael Nygard's sections: title, status, context, decision, consequences. Include one concrete example in the decision. Do not add other headings.
 
 When a doc explains a process of several steps, write the steps as a numbered list and include one mermaid diagram of that sequence. In an ADR the list and the diagram stay in the Decision section, and they do not get their own headings.
