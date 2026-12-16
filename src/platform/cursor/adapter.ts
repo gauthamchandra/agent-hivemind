@@ -10,6 +10,7 @@ import {
   statusIsRecognized,
   tokenTotal,
 } from '@/platform/cursor/map.ts';
+import { listCursorModels } from '@/platform/cursor/models.ts';
 import {
   type AgentSnapshot,
   agentPath,
@@ -65,6 +66,7 @@ export function createCursorAdapter(options?: {
     readUsage: (connection, ref) => readUsage(client, connection, ref, floors, log),
     describe: () => cursorDescription(),
     findByKey: (connection, key) => findByKey(client, connection, key),
+    listModels: connection => listCursorModels(client, connection),
   };
 }
 

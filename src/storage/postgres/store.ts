@@ -13,6 +13,7 @@ import { jobState } from '@/storage/postgres/job-state.ts';
 import { inLockOrder } from '@/storage/postgres/lock-order.ts';
 import { messageWork } from '@/storage/postgres/message-records.ts';
 import { applyMigrations, executePglite } from '@/storage/postgres/migrate.ts';
+import { modelCatalogWork } from '@/storage/postgres/model-catalog.ts';
 import { readEvents } from '@/storage/postgres/parse-event.ts';
 import { parseGroup } from '@/storage/postgres/parse-group.ts';
 import { readTasks } from '@/storage/postgres/parse-task.ts';
@@ -139,6 +140,7 @@ function unitOfWork(sql: Sql): UnitOfWork {
     ...connectionJobState(sql),
     ...alertDeliveries(sql),
     ...humanAsks(sql),
+    ...modelCatalogWork(sql),
     ...jobHousekeeping(sql),
     ...groupRetention(sql),
   });

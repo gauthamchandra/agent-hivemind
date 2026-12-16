@@ -69,6 +69,8 @@ export interface PlatformAdapter {
     idempotencyKey: string,
     startedAt: string
   ): Promise<FindResult>;
+  /** The model ids this connection's platform offers right now. */
+  listModels(connection: PlatformConnection): Promise<readonly string[]>;
 }
 
 export type Platforms = {

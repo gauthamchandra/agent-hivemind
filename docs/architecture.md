@@ -180,6 +180,15 @@ whatever hosts the agent sessions.
 | read status, read many | Read a session's neutral status: working, idle, waiting for a person, suspended, stopped, failed, unknown. | Status, on usage poll     |
 | send                   | Messages a running session. Results: accepted, busy, rate limited, gone.                                   | No                        |
 | suspend, describe      | Pause a session. Describe the adapter.                                                                     | Suspend, by the reaper    |
+| list models            | Returns the model ids the platform offers right now.                                                       | On catalog load           |
+
+A **model catalog** is the list of model ids the connection's adapter last returned. The service
+stores that list in `model_catalog` with the time it stored the list. A load returns the stored
+list while that time is not more than 12 hours before the service clock. When no row is stored,
+or the stored time is older than 12 hours, the service asks `listModels` on the adapter the
+connection row selected and replaces the row. A model the platform adds during those 12 hours is
+absent until the next load that fetches. Session start does not load the catalog. See
+[ADR 0015](adr/0015-the-model-catalog-is-cached-for-twelve-hours.md).
 
 Failures carry one of six classes: `auth`, `rate_limited`, `quota`, `invalid`, `not_found`,
 `unavailable`. A message never carries a credential, a prompt, or a message body. The first

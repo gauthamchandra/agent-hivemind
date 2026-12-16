@@ -28,6 +28,7 @@ type World = {
   sendResult: SendResult;
   failCancel: boolean;
   credential: string;
+  modelItems: unknown;
 };
 
 const errorStatus: Record<PlatformErrorClass, number> = {
@@ -50,6 +51,7 @@ export function startRecordedCursor(options: { credential: string; logs: string[
     sendResult: 'accepted',
     failCancel: false,
     credential: options.credential,
+    modelItems: [{ id: 'composer-2' }, { id: 'claude-4.6-sonnet-thinking' }],
   };
   const server = Bun.serve({
     hostname: '127.0.0.1',
@@ -75,6 +77,9 @@ export function startRecordedCursor(options: { credential: string; logs: string[
       const latest = world.agents.at(-1);
 
       if (latest !== undefined) latest.usage = tokens;
+    },
+    setModelItems(items: unknown) {
+      world.modelItems = items;
     },
     controls: controls(world, options.logs),
   };
@@ -163,6 +168,7 @@ function queuedResponse(world: World, name: string): Response | null {
 
 function route(world: World, method: string, path: string, body: unknown): Response {
   if (method === 'GET' && path === '/v1/me') return json(200, { apiKeyName: 'recorded' });
+  if (method === 'GET' && path === '/v1/models') return json(200, { items: world.modelItems });
   if (method === 'POST' && path === '/v1/agents') return createAgent(world, body);
 
   const agent = world.agents.find(item => path.startsWith(`/v1/agents/${item.id}`));

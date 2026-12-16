@@ -39,6 +39,7 @@ import type {
   TaskEvent,
   Workspace,
 } from '@/domain/model.ts';
+import type { ModelCatalog } from '@/domain/model-catalog.ts';
 
 export type Occupancy = {
   live_sessions: number;
@@ -267,6 +268,12 @@ export interface UnitOfWork {
     now: string;
     closedBefore: string;
   }): Promise<'removed' | 'kept' | 'missing' | 'stale'>;
+  modelCatalog(connectionId: ConnectionId): Promise<ModelCatalog | null>;
+  saveModelCatalog(row: {
+    connectionId: ConnectionId;
+    modelIds: readonly string[];
+    fetchedAt: string;
+  }): Promise<void>;
 }
 
 export interface Store {

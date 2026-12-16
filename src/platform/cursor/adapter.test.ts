@@ -187,6 +187,36 @@ test('an http platform address that is not loopback is refused before the key is
   await expect(adapter.probe(connection())).rejects.toBeInstanceOf(PlatformError);
 });
 
+test('list models sends GET /v1/models and returns each item id', async () => {
+  const harness = openHarness();
+  const ids = await harness.adapter.listModels(harness.connection);
+  const request = harness.recorded.requests().find(item => item.path === '/v1/models');
+
+  expect(request).toEqual({ method: 'GET', path: '/v1/models', body: null });
+  expect(ids).toEqual(['composer-2', 'claude-4.6-sonnet-thinking']);
+});
+
+test('a refused model list is an auth error and the message omits the key', async () => {
+  const harness = openHarness();
+
+  await expect(
+    harness.adapter.listModels({ ...harness.connection, secret: 'wrong-key' })
+  ).rejects.toMatchObject({
+    errorClass: 'auth',
+    message: 'The platform rejected the request.',
+  });
+});
+
+test('a model list that is not items fails as unavailable', async () => {
+  const harness = openHarness();
+
+  harness.recorded.setModelItems('composer-2');
+
+  await expect(harness.adapter.listModels(harness.connection)).rejects.toMatchObject({
+    errorClass: 'unavailable',
+  });
+});
+
 function openHarness() {
   const logs: string[] = [];
   const recorded = startRecordedCursor({ credential, logs });
