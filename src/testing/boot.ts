@@ -1,10 +1,12 @@
 import { openInstallation } from '@/core/installation.ts';
+import { defaultWorkspaceId } from '@/domain/ids.ts';
+import { formatTime } from '@/domain/time.ts';
 import { startHttp } from '@/http/server.ts';
 import { createSimulatedPlatform } from '@/platform/simulated/adapter.ts';
 import { requirePresent } from '@/testing/assertions.ts';
 import { createTestDeps } from '@/testing/deps.ts';
 import { openMigratedDatabase } from '@/testing/pglite.ts';
-import { createTestPlatforms } from '@/testing/platforms.ts';
+import { createTestPlatforms, simulatedAdapterName } from '@/testing/platforms.ts';
 import { runAfterTest } from '@/testing/teardown.ts';
 
 type BootOptions = { secretInjection?: boolean };
@@ -26,6 +28,21 @@ export async function bootService(options?: BootOptions) {
   const platforms = createTestPlatforms(connectionId, simulated);
 
   return { db, deps, platforms, connectionId, simulated };
+}
+
+/** Boot the service, open the installation, and save the connection row. */
+export async function bootWithConnection(options?: BootOptions) {
+  const service = await bootService(options);
+
+  await openInstallation(service.deps);
+  await service.deps.store.saveConnection({
+    workspaceId: defaultWorkspaceId,
+    id: service.connectionId,
+    adapter: simulatedAdapterName,
+    createdAt: formatTime(service.deps.clock.now()),
+  });
+
+  return service;
 }
 
 /** Boot the service and serve it over HTTP. The server stops after the test. */

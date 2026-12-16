@@ -74,6 +74,7 @@ export function createSimulatedPlatform(
     readUsage: (_connection, ref) => readUsage(world, ref),
     describe: () => descriptionFor(world),
     findByKey: (_connection, key) => findByKey(world, key),
+    listModels: () => Promise.resolve([]),
   };
   const controls: ConformanceControls = {
     documentedCapabilities: capabilities,
