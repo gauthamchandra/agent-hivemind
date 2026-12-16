@@ -294,24 +294,24 @@ One default workspace exists, but every row carries a workspace id. Storage is P
 default the service starts an in-process Postgres that keeps its files in a data directory
 (`.hivemind`, or `HIVEMIND_DATA`). The same SQL and migrations also run on a Postgres server.
 
-| Table                  | Holds                                                                                             |
-| ---------------------- | ------------------------------------------------------------------------------------------------- |
-| `workspaces`, `people` | The workspace and its limits. People with the role `member` or `administrator`.                   |
-| `operator_keys`        | Hashed keys, role, expiry, revocation.                                                            |
-| `groups`               | Goal, budget, spend, the caps copied at creation, and the place counters.                         |
-| `tasks`                | The root and child tasks, with `version`, `changeset_id` and `changeset_round`.                   |
-| `task_events`          | The append-only history, numbered per group by `sequence`.                                        |
-| `sessions`             | One row per session: role, `life`, token hash, platform reference, end intent, usage.             |
-| `enrollment_codes`     | Hashed codes with expiry, attempts, and use.                                                      |
-| `spawn_log`            | One row per start, which the spawn-rate cap counts.                                               |
-| `idempotency_keys`     | Every remembered request and its stored response.                                                 |
-| `connections`          | Which adapter the workspace uses.                                                                 |
-| `job_locks`            | One row per background job: holder, expiry, lock id, and last start. No workspace column.         |
-| `planned_actions`      | An action a job recorded before it called the platform. One open row per target.                  |
-| `session_job_state`    | What the background jobs remember about one session between runs.                                 |
-| `connection_job_state` | Whether a connection's last probe failed.                                                         |
-| `alerts`               | A condition a person must see. One open row per rule and target, with `notified_at`.              |
-| `alert_deliveries`     | One notification for one alert: its state, its attempts, and its stable delivery id.              |
+| Table                  | Holds                                                                                     |
+| ---------------------- | ----------------------------------------------------------------------------------------- |
+| `workspaces`, `people` | The workspace and its limits. People with the role `member` or `administrator`.           |
+| `operator_keys`        | Hashed keys, role, expiry, revocation.                                                    |
+| `groups`               | Goal, budget, spend, the caps copied at creation, and the place counters.                 |
+| `tasks`                | The root and child tasks, with `version`, `changeset_id` and `changeset_round`.           |
+| `task_events`          | The append-only history, numbered per group by `sequence`.                                |
+| `sessions`             | One row per session: role, `life`, token hash, platform reference, end intent, usage.     |
+| `enrollment_codes`     | Hashed codes with expiry, attempts, and use.                                              |
+| `spawn_log`            | One row per start, which the spawn-rate cap counts.                                       |
+| `idempotency_keys`     | Every remembered request and its stored response.                                         |
+| `connections`          | Which adapter the workspace uses.                                                         |
+| `job_locks`            | One row per background job: holder, expiry, lock id, and last start. No workspace column. |
+| `planned_actions`      | An action a job recorded before it called the platform. One open row per target.          |
+| `session_job_state`    | What the background jobs remember about one session between runs.                         |
+| `connection_job_state` | Whether a connection's last probe failed.                                                 |
+| `alerts`               | A condition a person must see. One open row per rule and target, with `notified_at`.      |
+| `alert_deliveries`     | One notification for one alert: its state, its attempts, and its stable delivery id.      |
 
 The database enforces what code must never break:
 
@@ -342,8 +342,8 @@ Each process arms two timers after the HTTP server is listening. One fires every
 drains the outbox, and it skips a tick while a drain is already running. The other looks for
 due background jobs: the usage poll, the reaper, and housekeeping. That timer fires every
 minute. The process also runs the jobs once then, so the first attempt does not wait for the
-minute. Stopping the process clears both timers and waits for the drain and the job run that
-are still in flight.
+minute. Calling `stop()` clears both timers and waits for an in-flight drain or job. The
+process entry does not call `stop()` on SIGTERM or SIGINT.
 
 A job tick does nothing when this process already has a run in flight. The next firing tries
 again. Otherwise the tick starts the three jobs together. Each runs until it settles, including
@@ -407,11 +407,11 @@ sequenceDiagram
   end
 ```
 
-| Job          | Row            | Interval   | Stops new items   |
-| ------------ | -------------- | ---------- | ----------------- |
-| Usage poll   | `usage_poll`   | 5 minutes  | after 4 minutes   |
-| Reaper       | `reaper`       | 15 minutes | after 10 minutes  |
-| Housekeeping | `housekeeping` | 24 hours   | after 4 minutes   |
+| Job          | Row            | Interval   | Stops new items  |
+| ------------ | -------------- | ---------- | ---------------- |
+| Usage poll   | `usage_poll`   | 5 minutes  | after 4 minutes  |
+| Reaper       | `reaper`       | 15 minutes | after 10 minutes |
+| Housekeeping | `housekeeping` | 24 hours   | after 4 minutes  |
 
 The lock expiry is four minutes from the take, or from a write that moved it. The stop in the
 table is the deadline, a different clock. The usage poll and the reaper check it before each
