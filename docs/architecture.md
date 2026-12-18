@@ -26,10 +26,11 @@ A group, from start to finish:
 3. While its task is `implementing`, an implementer starts a **reviewer**, then moves the task
    to `in_review`. The reviewer signs off, starts a **verifier** if the task's verification
    mode asks for one, and reports the merge.
-4. Every five minutes the worker that drains the outbox reads each running session's status
-   and usage and adds the increase to the group's spend. A start is refused once a run records
+4. Every five minutes the usage poll reads each running session's status and usage and adds
+   the increase to the group's spend. A start is refused once a run records
    that the budget has been reached. A start can still be accepted between runs. The budget
-   does not end sessions that are already running. See [Budget](#budget) and
+   does not end sessions that are already running. See [Budget](#budget),
+   [Background jobs](#background-jobs), and
    [ADR 0005](adr/0005-spend-is-polled-while-sessions-run.md).
 5. When every child task is `done`, the service closes the root task, which closes the group.
 
@@ -302,24 +303,24 @@ One default workspace exists, but every row carries a workspace id. Storage is P
 default the service starts an in-process Postgres that keeps its files in a data directory
 (`.hivemind`, or `HIVEMIND_DATA`). The same SQL and migrations also run on a Postgres server.
 
-| Table                  | Holds                                                                                             |
-| ---------------------- | ------------------------------------------------------------------------------------------------- |
-| `workspaces`, `people` | The workspace and its limits. People with the role `member` or `administrator`.                   |
-| `operator_keys`        | Hashed keys, role, expiry, revocation.                                                            |
-| `groups`               | Goal, budget, spend, the caps copied at creation, and the place counters.                         |
-| `tasks`                | The root and child tasks, with `version`, `changeset_id` and `changeset_round`.                   |
-| `task_events`          | The append-only history, numbered per group by `sequence`.                                        |
-| `sessions`             | One row per session: role, `life`, token hash, platform reference, end intent, usage.             |
-| `enrollment_codes`     | Hashed codes with expiry, attempts, and use.                                                      |
-| `spawn_log`            | One row per start, which the spawn-rate cap counts.                                               |
-| `idempotency_keys`     | Every remembered request and its stored response.                                                 |
-| `connections`          | Which adapter the workspace uses.                                                                 |
-| `job_locks`            | One row per background job: who holds the lock, its expiry, and its lock id. No workspace column. |
-| `planned_actions`      | An action a job recorded before it called the platform. One open row per target.                  |
-| `session_job_state`    | What the background jobs remember about one session between runs.                                 |
-| `connection_job_state` | Whether a connection's last probe failed.                                                         |
-| `alerts`               | A condition a person must see. One open row per rule and target, with `notified_at`.              |
-| `alert_deliveries`     | One notification for one alert: its state, its attempts, and its stable delivery id.              |
+| Table                  | Holds                                                                                     |
+| ---------------------- | ----------------------------------------------------------------------------------------- |
+| `workspaces`, `people` | The workspace and its limits. People with the role `member` or `administrator`.           |
+| `operator_keys`        | Hashed keys, role, expiry, revocation.                                                    |
+| `groups`               | Goal, budget, spend, the caps copied at creation, and the place counters.                 |
+| `tasks`                | The root and child tasks, with `version`, `changeset_id` and `changeset_round`.           |
+| `task_events`          | The append-only history, numbered per group by `sequence`.                                |
+| `sessions`             | One row per session: role, `life`, token hash, platform reference, end intent, usage.     |
+| `enrollment_codes`     | Hashed codes with expiry, attempts, and use.                                              |
+| `spawn_log`            | One row per start, which the spawn-rate cap counts.                                       |
+| `idempotency_keys`     | Every remembered request and its stored response.                                         |
+| `connections`          | Which adapter the workspace uses.                                                         |
+| `job_locks`            | One row per background job: holder, expiry, lock id, and last start. No workspace column. |
+| `planned_actions`      | An action a job recorded before it called the platform. One open row per target.          |
+| `session_job_state`    | What the background jobs remember about one session between runs.                         |
+| `connection_job_state` | Whether a connection's last probe failed.                                                 |
+| `alerts`               | A condition a person must see. One open row per rule and target, with `notified_at`.      |
+| `alert_deliveries`     | One notification for one alert: its state, its attempts, and its stable delivery id.      |
 
 The database enforces what code must never break:
 
@@ -344,6 +345,100 @@ release is still serving. An index on an existing table is built `CONCURRENTLY` 
 One process runs the pending files at a time. See
 [ADR 0010](adr/0010-a-migration-lock-keeps-pending-migrations-to-one-process.md).
 
+## Background jobs
+
+Each process arms two timers after the HTTP server is listening. One fires every second and
+drains the outbox, and it skips a tick while a drain is already running. The other looks for
+due background jobs: the usage poll, the reaper, and housekeeping. That timer fires every
+minute. The process also runs the jobs once then, so the first attempt does not wait for the
+minute. Calling `stop()` clears both timers and waits for an in-flight drain or job. The
+process entry does not call `stop()` on SIGTERM or SIGINT.
+
+A job tick does nothing when this process already has a run in flight. The next firing tries
+again. Otherwise the tick starts the three jobs together. Each runs until it settles, including
+when another rejects. After they settle, a rejection is logged as `Background jobs failed.
+Each job runs again after its interval.` One failure is attached as itself. More than one is
+attached as an aggregate error, `More than one background job failed.` Only startup arms
+these timers.
+
+The job lock is the `job_locks` row for that job. There is one row per job and no workspace
+column. The row stores who holds it (`locked_by`), when the lock expires (`expires_at`), the
+lock id (`lock_id`), and when the job last started (`last_started_at`). Migrations use a
+different lock, the session advisory lock in
+[ADR 0010](adr/0010-a-migration-lock-keeps-pending-migrations-to-one-process.md).
+
+Each job uses its own interval, listed below. A tick takes that job's row as follows:
+
+1. Read `last_started_at`. When the row exists and that time is more recent than one interval
+   ago, this process skips the job.
+2. Otherwise one statement inserts the row or updates it. An insert sets `lock_id` to 1. An
+   update runs only when `expires_at` is at or before now and `last_started_at` is at least
+   one interval old. The statement sets `locked_by` to this process, `expires_at` to four
+   minutes from now, and `last_started_at` to now. An update also adds one to `lock_id`.
+3. When the statement returns no lock id, this process skips the job. The lock has not
+   expired, or `last_started_at` is more recent than one interval ago.
+4. When the statement returns a lock id, this process runs the job. A later write that
+   passes that lock id updates the row. It moves `expires_at` only when that expiry is
+   at or before one minute after the write, and then it sets `expires_at` to four minutes
+   from the write. A different lock id changes nothing.
+
+The read and the update are separate transactions, so two processes can both pass the read
+for the same job. At most one of them receives that job's lock id. The insert-or-update is
+one statement, and that statement is the same on the in-process database and on PostgreSQL.
+A process that stops writing leaves the row so the next take waits for `expires_at` and for
+`last_started_at` to be at least one interval old. A job that did not take the row is tried
+again on the next run this process starts, after the current one settles.
+
+```mermaid
+sequenceDiagram
+  participant T as Timer
+  participant P as Process
+  participant R as job_locks
+  Note over T,P: Once at startup, then every minute
+  T->>P: tick
+  alt a run is already in flight in this process
+    P-->>T: skip this tick
+  else
+    P->>P: start the usage poll, the reaper, and housekeeping together
+    Note over P,R: Each job does this on its own row
+    P->>R: read last_started_at
+    alt the row exists and the last start is more recent than one interval ago
+      R-->>P: this process skips the job
+    else
+      P->>R: insert the row, or update it when the lock is due and the interval has passed
+      alt the statement returns a lock id
+        R-->>P: lock id
+        P->>P: run the job
+      else
+        R-->>P: no row changed
+      end
+    end
+  end
+```
+
+| Job          | Row            | Interval   | Stops new items  |
+| ------------ | -------------- | ---------- | ---------------- |
+| Usage poll   | `usage_poll`   | 5 minutes  | after 4 minutes  |
+| Reaper       | `reaper`       | 15 minutes | after 10 minutes |
+| Housekeeping | `housekeeping` | 24 hours   | after 4 minutes  |
+
+The lock expiry is four minutes from the take, or from a write that moved it. The stop in the
+table is the deadline, a different clock. The usage poll and the reaper check it before each
+session. When that stop ends the session loop, the usage poll goes on to sync alerts and then
+sends the notifications that are due. The reaper goes on to correct cap counters. Those writes
+happen only while the lock id still matches. Housekeeping checks the stop before each group,
+and then before each connection. Its stop is four minutes, the same length as the lock. A
+platform call already in progress is outside that check, and this process starts no later
+job run until the call returns. See [Platform](#platform).
+
+`locked_by` is `hivemind-svc:` plus the hex encoding of eight random bytes, chosen once per
+process. The outbox drain is given the same id. A transaction that takes the job row, and
+also locks a workspace, a group, a task, or a session, takes the job row first. See
+[Places and locks](#places-and-locks).
+Spend, alerts, and closed groups are in [Budget](#budget). The poll is
+[ADR 0005](adr/0005-spend-is-polled-while-sessions-run.md). The row that keeps each job to one
+process is [ADR 0007](adr/0007-a-job-lock-keeps-each-background-job-to-one-process.md).
+
 ## Capacity and money
 
 ### Places and locks
@@ -355,7 +450,7 @@ server, competing for the last place, to prove it.
 
 A transaction that locks more than one of these takes the locks in one order: a background
 job's lock row, workspace, group, root task, child task, session. A different order is how two
-requests deadlock.
+requests deadlock. How a process takes the job row is in [Background jobs](#background-jobs).
 
 The store refuses a lock that comes after a later one in this list, so a path that breaks the
 order fails whichever test runs it. Locking something the transaction already holds is allowed.
@@ -396,8 +491,8 @@ The usage poll reads the usage of every running session every five minutes and a
 to spend, in that connection's unit. A reading from another connection is not added. A run starts
 no new read after four minutes, and it skips the rest of a connection once a read from it fails,
 so a session can wait longer than five minutes for its next reading and a start can be accepted
-against spend that lags. The timer lives in the process that drains the outbox. A row in
-`job_locks` decides which process does the poll when several are up. A final reading when a
+against spend that lags. Which process runs the poll is in
+[Background jobs](#background-jobs). A final reading when a
 session ends counts the last stretch. A poll of a session that is still running does not clear the
 flag that says its final reading is still owed. A session that has ended is read on every run
 until the platform says it stopped or no longer knows it, and until it owes no platform stop: only
@@ -451,7 +546,8 @@ records the failure on the connection's job state; a later success clears the al
 saved only while the run still holds the lock id. A run stops between groups, and then between
 connections, once four minutes have passed. Each group's write, and each probe result, holds that
 lock id.
-See [ADR 0007](adr/0007-a-job-lock-keeps-each-background-job-to-one-process.md).
+See [Background jobs](#background-jobs) and
+[ADR 0007](adr/0007-a-job-lock-keeps-each-background-job-to-one-process.md).
 
 ## Surviving failure
 
