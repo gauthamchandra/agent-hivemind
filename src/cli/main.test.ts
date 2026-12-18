@@ -5,6 +5,7 @@ import { runHivemind } from '@/cli/main.ts';
 import { requirePresent } from '@/testing/assertions.ts';
 import { bootHttpService } from '@/testing/boot.ts';
 import { createTemporaryDirectory } from '@/testing/files.ts';
+import { testModelId } from '@/testing/fixtures.ts';
 import { bootstrapCreatorKey, createCheckoutGroup, expectStatus } from '@/testing/http.ts';
 import { enrollmentCodeIn, promptMentioning } from '@/testing/platforms.ts';
 
@@ -203,6 +204,8 @@ test('member start adds a challenger', async () => {
         root.id,
         '--instructions',
         'Read the plan.',
+        '--model',
+        testModelId,
       ],
     })
   ).toBe(0);
@@ -303,6 +306,8 @@ test('a later member start gets a new idempotency key', async () => {
       'tsk_one',
       '--instructions',
       'Read the plan.',
+      '--model',
+      testModelId,
     ],
     env: { HIVEMIND_URL: 'http://127.0.0.1:9', HIVEMIND_TOKEN: 'ses_secret_token' },
     stdout: () => {},
@@ -789,6 +794,8 @@ test('a pending member start exits with the start_pending code', async () => {
       'tsk',
       '--instructions',
       'Write it.',
+      '--model',
+      'model-1',
     ],
     env: { HIVEMIND_URL: 'http://127.0.0.1:9', HIVEMIND_TOKEN: 'ses_token' },
     stdout: line => {

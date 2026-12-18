@@ -1,5 +1,6 @@
 import { refuseInactiveSession, replayedRecord, requireRoot } from '@/core/record-checks.ts';
 import { reach } from '@/core/session-caps.ts';
+import { callerOf } from '@/core/session-lock.ts';
 import type { StartInput } from '@/core/session-types.ts';
 import { startRoute } from '@/core/session-types.ts';
 import { compareDecimal } from '@/domain/decimal.ts';
@@ -207,4 +208,20 @@ export async function lockStart(
     throw new HivemindError('conflict', 'The task is closed.');
   }
   return { replay: false, workspace, group, task, root };
+}
+
+/** Authorize a new start, or return the session a repeated request already reserved. */
+export async function admitStart(
+  tx: UnitOfWork,
+  input: StartInput
+): Promise<
+  { replay: true; session: SessionRecord } | { replay: false; connectionId: Group['connection_id'] }
+> {
+  const locked = await lockStart(tx, input, callerOf(input));
+
+  if (locked.replay) return { replay: true, session: locked.session };
+
+  await requireStarter(tx, input, locked.group, locked.task, locked.root);
+
+  return { replay: false, connectionId: locked.group.connection_id };
 }

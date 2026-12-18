@@ -42,6 +42,7 @@ export type StartInput = {
   taskId: TaskId;
   role: SessionRole;
   instructions: string;
+  modelId: string;
   actor: { kind: 'person'; personId: PersonId } | { kind: 'session'; sessionId: SessionId };
   idempotencyKey: string;
   bodyHash: string;

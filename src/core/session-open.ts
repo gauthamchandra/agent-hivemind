@@ -9,26 +9,29 @@ import { type ErrorCode, errorCodes, HivemindError } from '@/domain/errors.ts';
 import type { GroupId, PersonId, WorkspaceId } from '@/domain/ids.ts';
 import type { Group, SessionRecord, Task, VerificationMode } from '@/domain/model.ts';
 import { isClosedState } from '@/domain/model.ts';
-import type { PlatformErrorClass } from '@/domain/platform.ts';
+import { PlatformError, type PlatformErrorClass } from '@/domain/platform.ts';
 import { formatTime } from '@/domain/time.ts';
 import type { Platforms } from '@/ports/platform.ts';
+
+type OpenGroupInput = {
+  workspaceId: WorkspaceId;
+  personId: PersonId;
+  name: string;
+  goal: string;
+  budget: string;
+  connectionId: Group['connection_id'];
+  verificationMode: VerificationMode | null;
+  notes: { name: string; body: string }[];
+  instructions: string;
+  modelId: string;
+  idempotencyKey: string;
+  bodyHash: string;
+};
 
 export async function openGroup(
   deps: ServiceDeps,
   platforms: Platforms,
-  input: {
-    workspaceId: WorkspaceId;
-    personId: PersonId;
-    name: string;
-    goal: string;
-    budget: string;
-    connectionId: Group['connection_id'];
-    verificationMode: VerificationMode | null;
-    notes: { name: string; body: string }[];
-    instructions: string;
-    idempotencyKey: string;
-    bodyHash: string;
-  }
+  input: OpenGroupInput
 ): Promise<{
   outcome: StartOutcome['outcome'];
   group: Group;
@@ -105,13 +108,7 @@ export async function openGroup(
 async function startPlanner(
   deps: ServiceDeps,
   platforms: Platforms,
-  input: {
-    workspaceId: WorkspaceId;
-    personId: PersonId;
-    instructions: string;
-    idempotencyKey: string;
-    bodyHash: string;
-  },
+  input: OpenGroupInput,
   group: Group,
   root: Task
 ): Promise<StartOutcome> {
@@ -122,12 +119,15 @@ async function startPlanner(
       taskId: root.id,
       role: 'planner',
       instructions: input.instructions,
+      modelId: input.modelId,
       actor: { kind: 'person', personId: input.personId },
       idempotencyKey: `${input.idempotencyKey}:planner`,
       bodyHash: input.bodyHash,
       replacementOf: null,
     });
   } catch (error) {
+    if (error instanceof PlatformError) throw error;
+
     await closeGroupWithoutPlanner(deps, input, group);
 
     const named =

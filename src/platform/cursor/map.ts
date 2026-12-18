@@ -110,7 +110,7 @@ export function createBody(input: StartSessionInput): Record<string, unknown> {
 
   if (name.length > 0) body.name = name;
 
-  if (input.settings.model_tier !== null) body.model = { id: input.settings.model_tier };
+  if (input.modelId !== undefined) body.model = { id: input.modelId };
 
   if (input.settings.repositories.length > 0) {
     body.repos = input.settings.repositories.map(url => ({ url }));

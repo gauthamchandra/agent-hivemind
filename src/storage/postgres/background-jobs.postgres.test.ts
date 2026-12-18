@@ -27,7 +27,8 @@ import { openPostgresStore, type PostgresStore } from '@/storage/postgres/postgr
 import { requirePresent } from '@/testing/assertions.ts';
 import { manualClock } from '@/testing/clock.ts';
 import { testResponseKey } from '@/testing/deps.ts';
-import { checkoutGroup } from '@/testing/fixtures.ts';
+import { checkoutGroup, testModelId } from '@/testing/fixtures.ts';
+import { listModelsAs } from '@/testing/platforms.ts';
 import { runAfterTest } from '@/testing/teardown.ts';
 import { waitUntil } from '@/testing/wait.ts';
 
@@ -315,7 +316,10 @@ async function boot(url: string) {
         throw new HivemindError('not_found', 'No connection with that identifier exists.');
       }
 
-      return { adapter: simulated.adapter, connection: simulated.connection() };
+      return {
+        adapter: listModelsAs(simulated.adapter, [testModelId]),
+        connection: simulated.connection(),
+      };
     },
   };
 

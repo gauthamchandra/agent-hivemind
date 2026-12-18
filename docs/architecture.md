@@ -173,7 +173,7 @@ whatever hosts the agent sessions.
 
 | Operation              | What it does                                                                                               | Used by the service today |
 | ---------------------- | ---------------------------------------------------------------------------------------------------------- | ------------------------- |
-| start                  | Starts a session from a prompt, a title, settings, and an idempotency key.                                 | Yes                       |
+| start                  | Starts a session from a prompt, a title, a model id, settings, and an idempotency key.                     | Yes                       |
 | find by key            | Answers "did a start with this key create a session?": found, absent, or inconclusive.                     | Yes, in recovery          |
 | end                    | Stops a session. Repeating it must be safe.                                                                | Yes                       |
 | read usage             | Returns the session's cumulative usage. It must never go down.                                             | Yes                       |
@@ -188,7 +188,9 @@ stores that list in `model_catalog` with the time it stored the list. A load ret
 list while that time is not more than 12 hours before the service clock. When no row is stored,
 or the stored time is older than 12 hours, the service asks `listModels` on the adapter the
 connection row selected and replaces the row. A model the platform adds during those 12 hours is
-absent until the next load that fetches. Session start does not load the catalog. See
+absent until the next load that fetches. Session start is the caller that loads the catalog. It
+refuses a model id that is not in the list that load returns. The group's model tier and role
+tiers do not supply that id. See
 [ADR 0015](adr/0015-the-next-read-fetches-the-model-catalog-when-its-stored-row-is-missing-or-stale.md).
 
 Failures carry one of six classes: `auth`, `rate_limited`, `quota`, `invalid`, `not_found`,
@@ -577,8 +579,10 @@ sequenceDiagram
   participant S as hivemind-svc
   participant D as Database
   participant P as Platform adapter
-  C->>S: start (role, task, instructions, Idempotency-Key)
-  S->>D: transaction 1: check every cap, insert the session as starting, take a place
+  C->>S: start (role, task, instructions, model id, Idempotency-Key)
+  S->>S: admit the caller
+  S->>P: load the catalog (listModels only when the stored row is missing or stale)
+  S->>D: reserve: check every cap, insert the session as starting, take a place
   S->>P: start (idempotency key is the session id)
   alt the platform accepts
     P-->>S: platform reference
@@ -596,8 +600,10 @@ sequenceDiagram
   end
 ```
 
-The first transaction does all the checking, so a start that fails a cap is rejected there and
-never reaches the platform. On success it writes the session, a spawn-log row, the place
+The caller has to name a model id. Before a place is taken, the service admits the caller and
+loads the catalog. An id that is not in that list is refused, and no session row is written.
+The reserve transaction then does the cap checks, so a start that fails a cap is rejected there
+and never reaches the platform. On success it writes the session, a spawn-log row, the place
 counts, the idempotency record, the enrollment code or token hash, and a `session_started`
 event. The platform call is outside any transaction, and its idempotency key is the session's
 own id.

@@ -20,7 +20,7 @@ import { formatTime } from '@/domain/time.ts';
 import type { Store } from '@/ports/storage.ts';
 import { requirePresent } from '@/testing/assertions.ts';
 import type { TestDeps } from '@/testing/deps.ts';
-import { note } from '@/testing/fixtures.ts';
+import { note, testModelId } from '@/testing/fixtures.ts';
 import { addChild, team } from '@/testing/team.ts';
 import { runAfterTest } from '@/testing/teardown.ts';
 
@@ -112,6 +112,7 @@ test('a starting record older than 10 minutes is resolved', async () => {
     actor: { kind: 'session', sessionId: ctx.planner.id },
     idempotencyKey: 'pending-start',
     bodyHash: 'pending-start',
+    modelId: testModelId,
     replacementOf: null,
   });
 
@@ -195,6 +196,7 @@ test('a pending stop of a failed start is finished, and a finished one is left',
     actor: { kind: 'session', sessionId: ctx.planner.id },
     idempotencyKey: 'orphan-stop',
     bodyHash: 'orphan-stop',
+    modelId: testModelId,
     replacementOf: null,
   });
   const ref = `plat_${refused.session.id}`;
@@ -265,6 +267,7 @@ test('the reaper leaves a planner whose root task is still implementing', async 
     actor: { kind: 'session', sessionId: ctx.planner.id },
     idempotencyKey: 'still-open',
     bodyHash: 'still-open',
+    modelId: testModelId,
     replacementOf: null,
   });
 
@@ -469,6 +472,7 @@ test('a start that was never found is not searched again after the window', asyn
     actor: { kind: 'session', sessionId: ctx.planner.id },
     idempotencyKey: 'never-found',
     bodyHash: 'never-found',
+    modelId: testModelId,
     replacementOf: null,
   });
 
@@ -496,6 +500,7 @@ async function startImplementerOnFailedTask(ctx: Awaited<ReturnType<typeof team>
     actor: { kind: 'session', sessionId: ctx.planner.id },
     idempotencyKey: 'cleanup',
     bodyHash: 'cleanup',
+    modelId: testModelId,
     replacementOf: null,
   });
 

@@ -15,6 +15,8 @@ export type StartSessionInput = {
   prompt: string;
   title: string;
   idempotencyKey: string;
+  /** Present when session start calls the adapter. */
+  modelId?: string;
   settings: SessionSettings;
   secret: { name: string; value: string } | null;
   onBehalfOf: string | null;

@@ -39,6 +39,7 @@ export async function startHivemind(options?: {
   url: string;
   port: number;
   bootstrapSecret: string | null;
+  connection: { id: ConnectionId; adapter: string };
   stop: () => Promise<void>;
 }> {
   const env = options?.env ?? process.env;
@@ -72,6 +73,7 @@ async function listen(
   url: string;
   port: number;
   bootstrapSecret: string | null;
+  connection: { id: ConnectionId; adapter: string };
   stop: () => Promise<void>;
 }> {
   const store = openPgliteStore(database);
@@ -142,6 +144,7 @@ async function listen(
     url: server.url,
     port: server.port,
     bootstrapSecret: installation.bootstrapSecret,
+    connection: saved,
     async stop() {
       clearInterval(timer);
       clearInterval(backgroundJobsTimer);

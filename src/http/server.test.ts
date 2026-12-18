@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { defaultWorkspaceId, requireGroupId, requireSessionId } from '@/domain/ids.ts';
 import { requirePresent } from '@/testing/assertions.ts';
 import { bootHttpService, type HttpService } from '@/testing/boot.ts';
-import { passingCheckEvidence, pullRequestEvidence } from '@/testing/fixtures.ts';
+import { passingCheckEvidence, pullRequestEvidence, testModelId } from '@/testing/fixtures.ts';
 import {
   bearer,
   bootstrapCreatorKey,
@@ -133,7 +133,7 @@ async function startMember(
     ctx.server,
     'POST',
     '/v1/sessions',
-    { role, task_id: taskId, instructions },
+    { role, task_id: taskId, instructions, model_id: testModelId },
     { ...bearer(token), 'idempotency-key': `${role}-${taskId}` }
   );
 
@@ -369,6 +369,7 @@ async function resumeAndRecord(
       role: 'reviewer',
       task_id: task.id,
       instructions: 'The platform does not answer.',
+      model_id: testModelId,
     },
     { ...bearer(implementerToken), 'idempotency-key': 'pending-start' }
   );
@@ -409,6 +410,7 @@ async function showCapReached(
       role: 'implementer',
       task_id: (other.body.task as { id: string }).id,
       instructions: 'There is no place left.',
+      model_id: testModelId,
     },
     { ...bearer(token), 'idempotency-key': 'capped' }
   );
@@ -540,7 +542,12 @@ test('the session routes return the named error codes', async () => {
     ctx.server,
     'POST',
     '/v1/sessions',
-    { role: 'implementer', task_id: task.id, instructions: 'A challenger cannot start this.' },
+    {
+      role: 'implementer',
+      task_id: task.id,
+      instructions: 'A challenger cannot start this.',
+      model_id: testModelId,
+    },
     { ...bearer(challengerToken), 'idempotency-key': 'denied' }
   );
 
@@ -559,7 +566,12 @@ test('the session routes return the named error codes', async () => {
     ctx.server,
     'POST',
     '/v1/sessions',
-    { role: 'implementer', task_id: task.id, instructions: 'A released planner cannot start.' },
+    {
+      role: 'implementer',
+      task_id: task.id,
+      instructions: 'A released planner cannot start.',
+      model_id: testModelId,
+    },
     { ...bearer(token), 'idempotency-key': 'inactive' }
   );
 
@@ -1056,6 +1068,7 @@ test('an ending member cannot write or start until the stop finishes', async () 
       role: 'challenger',
       task_id: root.id,
       instructions: 'Read the plan.',
+      model_id: testModelId,
     },
     { ...bearer(token), 'idempotency-key': 'ending-start' }
   );

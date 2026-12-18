@@ -13,12 +13,15 @@ import { closedGroupRetentionMs } from '@/domain/background-jobs.ts';
 import { HivemindError } from '@/domain/errors.ts';
 import { createIds, defaultWorkspaceId } from '@/domain/ids.ts';
 import { selfHostedGroupCaps } from '@/domain/model.ts';
+import { formatTime } from '@/domain/time.ts';
 import { createSimulatedPlatform } from '@/platform/simulated/adapter.ts';
 import type { Platforms } from '@/ports/platform.ts';
 import { systemRandom } from '@/ports/random.ts';
 import { openPostgresStore } from '@/storage/postgres/postgres.ts';
 import { manualClock } from '@/testing/clock.ts';
 import { testResponseKey } from '@/testing/deps.ts';
+import { testModelId } from '@/testing/fixtures.ts';
+import { listModelsAs, simulatedAdapterName } from '@/testing/platforms.ts';
 
 const databaseUrl = process.env.HIVEMIND_POSTGRES_URL;
 
@@ -59,6 +62,14 @@ test.skipIf(databaseUrl === undefined)(
     });
 
     const connectionId = deps.ids.connection();
+
+    await deps.store.saveConnection({
+      workspaceId: defaultWorkspaceId,
+      id: connectionId,
+      adapter: simulatedAdapterName,
+      createdAt: formatTime(clock.now()),
+    });
+
     const simulated = createSimulatedPlatform(connectionId);
     const platforms: Platforms = {
       require(id) {
@@ -66,7 +77,10 @@ test.skipIf(databaseUrl === undefined)(
           throw new HivemindError('not_found', 'No connection with that identifier exists.');
         }
 
-        return { adapter: simulated.adapter, connection: simulated.connection() };
+        return {
+          adapter: listModelsAs(simulated.adapter, [testModelId]),
+          connection: simulated.connection(),
+        };
       },
     };
     const opened = await openGroup(deps, platforms, {
@@ -79,6 +93,7 @@ test.skipIf(databaseUrl === undefined)(
       verificationMode: 'before_merge',
       notes: [],
       instructions: 'Plan the work.',
+      modelId: testModelId,
       idempotencyKey: 'pg-group',
       bodyHash: 'pg-group',
     });
@@ -149,6 +164,7 @@ async function raceLastPlace(
       actor: { kind: 'session', sessionId: opened.session.id },
       idempotencyKey: 'pg-left',
       bodyHash: 'pg-left',
+      modelId: testModelId,
       replacementOf: null,
     }),
     startSession(rightDeps, platforms, {
@@ -160,6 +176,7 @@ async function raceLastPlace(
       actor: { kind: 'session', sessionId: opened.session.id },
       idempotencyKey: 'pg-right',
       bodyHash: 'pg-right',
+      modelId: testModelId,
       replacementOf: null,
     }),
   ]);

@@ -26,14 +26,15 @@ import {
   type WorkspaceId,
 } from '@/domain/ids.ts';
 import { selfHostedGroupCaps } from '@/domain/model.ts';
+import { modelCatalogFreshForMs } from '@/domain/model-catalog.ts';
 import { PlatformError } from '@/domain/platform.ts';
 import { sha256Hex } from '@/domain/secret.ts';
 import { formatTime } from '@/domain/time.ts';
 import type { PlatformAdapter, StartSessionInput } from '@/ports/platform.ts';
 import type { UnitOfWork } from '@/ports/storage.ts';
 import { requirePresent } from '@/testing/assertions.ts';
-import { bootService, type Service } from '@/testing/boot.ts';
-import { checkoutGroup, note } from '@/testing/fixtures.ts';
+import { bootService, type Service, saveBootConnection } from '@/testing/boot.ts';
+import { checkoutGroup, note, testModelId } from '@/testing/fixtures.ts';
 import {
   createTestPlatforms,
   enrollmentCodeIn,
@@ -61,6 +62,7 @@ async function boot() {
     role: 'creator',
     expiresAt: null,
   });
+  await saveBootConnection(service);
 
   return { ...service, admin };
 }
@@ -72,6 +74,7 @@ async function withPlanner() {
     personId: ctx.admin.id,
     ...checkoutGroup,
     connectionId: ctx.connectionId,
+    modelId: testModelId,
     verificationMode: 'before_merge',
     notes: [],
     idempotencyKey: 'open-group',
@@ -227,6 +230,232 @@ async function expectBalanced(
   }
 }
 
+test('a start refuses a model id the catalog does not list', async () => {
+  const ctx = await withPlanner();
+
+  await ctx.db.query('UPDATE groups SET session_settings = $1::jsonb WHERE id = $2', [
+    JSON.stringify({
+      model_tier: testModelId,
+      repositories: [],
+      platform_settings: {},
+      role_tiers: { implementer: testModelId },
+    }),
+    ctx.opened.group.id,
+  ]);
+
+  const taskId = await childTask(ctx.deps, ctx.opened.group.id, ctx.planner.id, 'Unlisted model');
+  const before = await ctx.deps.store.sessions(defaultWorkspaceId, ctx.opened.group.id);
+
+  await expect(
+    startSession(ctx.deps, ctx.platforms, {
+      workspaceId: defaultWorkspaceId,
+      groupId: ctx.opened.group.id,
+      taskId,
+      role: 'implementer',
+      instructions: 'Use a model the catalog does not list.',
+      modelId: 'missing-model',
+      actor: { kind: 'session', sessionId: ctx.planner.id },
+      idempotencyKey: 'missing-model',
+      bodyHash: 'missing-model',
+      replacementOf: null,
+    })
+  ).rejects.toMatchObject({
+    code: 'validation_failed',
+    details: { field: 'model_id' },
+  });
+
+  const after = await ctx.deps.store.sessions(defaultWorkspaceId, ctx.opened.group.id);
+
+  expect(after.map(session => session.id).sort()).toEqual(before.map(session => session.id).sort());
+});
+
+test('a start sends the caller model id and not the group model tier', async () => {
+  const ctx = await withPlanner();
+
+  await ctx.db.query('UPDATE groups SET session_settings = $1::jsonb WHERE id = $2', [
+    JSON.stringify({
+      model_tier: 'other-tier',
+      repositories: [],
+      platform_settings: {},
+      role_tiers: { implementer: 'other-tier' },
+    }),
+    ctx.opened.group.id,
+  ]);
+
+  const taskId = await childTask(ctx.deps, ctx.opened.group.id, ctx.planner.id, 'Named model');
+  let seen: StartSessionInput | undefined;
+  const platforms = createTestPlatforms(ctx.connectionId, ctx.simulated, {
+    ...ctx.simulated.adapter,
+    start(connection, input) {
+      seen = input;
+
+      return ctx.simulated.adapter.start(connection, input);
+    },
+  });
+  const started = await startSession(ctx.deps, platforms, {
+    workspaceId: defaultWorkspaceId,
+    groupId: ctx.opened.group.id,
+    taskId,
+    role: 'implementer',
+    instructions: 'Use the model the caller named.',
+    modelId: testModelId,
+    actor: { kind: 'session', sessionId: ctx.planner.id },
+    idempotencyKey: 'named-model',
+    bodyHash: 'named-model',
+    replacementOf: null,
+  });
+
+  expect(started.outcome).toBe('live');
+  expect(seen?.modelId).toBe(testModelId);
+  expect(seen?.settings.model_tier).toBe('other-tier');
+  expect(seen?.settings.role_tiers.implementer).toBe('other-tier');
+});
+
+test('a start fetches the catalog when the stored row is missing or stale', async () => {
+  const ctx = await boot();
+  let offered = [testModelId];
+  let calls = 0;
+  const platforms = createTestPlatforms(ctx.connectionId, ctx.simulated, {
+    ...ctx.simulated.adapter,
+    listModels() {
+      calls += 1;
+
+      return Promise.resolve(offered);
+    },
+  });
+  const opened = await openGroup(ctx.deps, platforms, {
+    workspaceId: defaultWorkspaceId,
+    personId: ctx.admin.id,
+    ...checkoutGroup,
+    connectionId: ctx.connectionId,
+    modelId: testModelId,
+    verificationMode: 'before_merge',
+    notes: [],
+    idempotencyKey: 'catalog-open',
+    bodyHash: 'catalog-open',
+  });
+
+  expect(opened.outcome).toBe('live');
+  expect(calls).toBe(1);
+
+  const taskId = await childTask(ctx.deps, opened.group.id, opened.session.id, 'Fresh catalog');
+  const fresh = await startSession(ctx.deps, platforms, {
+    workspaceId: defaultWorkspaceId,
+    groupId: opened.group.id,
+    taskId,
+    role: 'implementer',
+    instructions: 'The stored catalog is still fresh.',
+    modelId: testModelId,
+    actor: { kind: 'session', sessionId: opened.session.id },
+    idempotencyKey: 'catalog-fresh',
+    bodyHash: 'catalog-fresh',
+    replacementOf: null,
+  });
+
+  expect(fresh.outcome).toBe('live');
+  expect(calls).toBe(1);
+
+  ctx.deps.clock.advance(modelCatalogFreshForMs + 1);
+  offered = ['model-2'];
+
+  await expect(
+    startSession(ctx.deps, platforms, {
+      workspaceId: defaultWorkspaceId,
+      groupId: opened.group.id,
+      taskId: opened.root.id,
+      role: 'challenger',
+      instructions: 'The old id is no longer listed.',
+      modelId: testModelId,
+      actor: { kind: 'session', sessionId: opened.session.id },
+      idempotencyKey: 'catalog-stale',
+      bodyHash: 'catalog-stale',
+      replacementOf: null,
+    })
+  ).rejects.toMatchObject({ code: 'validation_failed', details: { field: 'model_id' } });
+  expect(calls).toBe(2);
+
+  const listed = await startSession(ctx.deps, platforms, {
+    workspaceId: defaultWorkspaceId,
+    groupId: opened.group.id,
+    taskId: opened.root.id,
+    role: 'challenger',
+    instructions: 'The fetched catalog lists this id.',
+    modelId: 'model-2',
+    actor: { kind: 'session', sessionId: opened.session.id },
+    idempotencyKey: 'catalog-new',
+    bodyHash: 'catalog-new',
+    replacementOf: null,
+  });
+
+  expect(listed.outcome).toBe('live');
+  expect(calls).toBe(2);
+});
+
+test('a failed catalog fetch leaves the group open so the same key can try again', async () => {
+  const ctx = await boot();
+  let fail = true;
+  const platforms = createTestPlatforms(ctx.connectionId, ctx.simulated, {
+    ...ctx.simulated.adapter,
+    listModels() {
+      if (fail) {
+        return Promise.reject(
+          new PlatformError('unavailable', 'The platform did not return its models.')
+        );
+      }
+
+      return Promise.resolve([testModelId]);
+    },
+  });
+  const input = {
+    workspaceId: defaultWorkspaceId,
+    personId: ctx.admin.id,
+    ...checkoutGroup,
+    connectionId: ctx.connectionId,
+    verificationMode: 'before_merge' as const,
+    notes: [],
+    idempotencyKey: 'catalog-down',
+    bodyHash: 'catalog-down',
+  };
+
+  await expect(openGroup(ctx.deps, platforms, input)).rejects.toBeInstanceOf(PlatformError);
+
+  const groups = await ctx.db.query<{ status: string }>('SELECT status FROM groups');
+
+  expect(groups.rows.map(row => row.status)).toEqual(['open']);
+
+  fail = false;
+
+  const opened = await openGroup(ctx.deps, platforms, input);
+
+  expect(opened.outcome).toBe('live');
+  expect(opened.group.status).toBe('open');
+});
+
+test('a start refuses every model id when the adapter lists none', async () => {
+  const ctx = await boot();
+  const platforms = createTestPlatforms(ctx.connectionId, ctx.simulated, {
+    ...ctx.simulated.adapter,
+    listModels: () => Promise.resolve([]),
+  });
+
+  await expect(
+    openGroup(ctx.deps, platforms, {
+      workspaceId: defaultWorkspaceId,
+      personId: ctx.admin.id,
+      ...checkoutGroup,
+      connectionId: ctx.connectionId,
+      modelId: testModelId,
+      verificationMode: 'before_merge',
+      notes: [],
+      idempotencyKey: 'no-models',
+      bodyHash: 'no-models',
+    })
+  ).rejects.toMatchObject({
+    code: 'validation_failed',
+    details: { field: 'model_id' },
+  });
+});
+
 test('two overlapping starts take one place', async () => {
   const ctx = await withPlanner();
   const left = await childTask(ctx.deps, ctx.opened.group.id, ctx.planner.id, 'Left task');
@@ -244,6 +473,7 @@ test('two overlapping starts take one place', async () => {
       actor: { kind: 'session', sessionId: ctx.planner.id },
       idempotencyKey: 'left',
       bodyHash: 'left',
+      modelId: testModelId,
       replacementOf: null,
     }),
     startSession(ctx.deps, ctx.platforms, {
@@ -255,6 +485,7 @@ test('two overlapping starts take one place', async () => {
       actor: { kind: 'session', sessionId: ctx.planner.id },
       idempotencyKey: 'right',
       bodyHash: 'right',
+      modelId: testModelId,
       replacementOf: null,
     }),
   ]);
@@ -298,6 +529,7 @@ test('a refused start returns its places and keeps the spawn-rate count', async 
     actor: { kind: 'session', sessionId: ctx.planner.id },
     idempotencyKey: 'refused',
     bodyHash: 'refused',
+    modelId: testModelId,
     replacementOf: null,
   });
 
@@ -324,6 +556,7 @@ test('a refused start returns its places and keeps the spawn-rate count', async 
     actor: { kind: 'session', sessionId: ctx.planner.id },
     idempotencyKey: 'rate',
     bodyHash: 'rate',
+    modelId: testModelId,
     replacementOf: null,
   });
 
@@ -347,6 +580,7 @@ test('an unavailable start stays starting and find-by-key completes it', async (
     actor: { kind: 'session', sessionId: ctx.planner.id },
     idempotencyKey: 'pending',
     bodyHash: 'pending',
+    modelId: testModelId,
     replacementOf: null,
   });
 
@@ -380,6 +614,7 @@ test('find-by-key absent compensates a start the platform did not create', async
     actor: { kind: 'session', sessionId: ctx.planner.id },
     idempotencyKey: 'absent',
     bodyHash: 'absent',
+    modelId: testModelId,
     replacementOf: null,
   });
 
@@ -408,6 +643,7 @@ test('a stop between start steps and end steps leaves places matching sessions',
     role: 'implementer' as const,
     instructions: 'Stop between the steps.',
     actor: { kind: 'session' as const, sessionId: ctx.planner.id },
+    modelId: testModelId,
     replacementOf: null,
   };
 
@@ -491,6 +727,7 @@ test('a stop between start steps and end steps leaves places matching sessions',
     ...input,
     idempotencyKey: 'crash-end-platform',
     bodyHash: 'crash-end-platform',
+    modelId: testModelId,
     replacementOf: live.id,
   });
 
@@ -532,6 +769,7 @@ test('a late platform reference is stopped and its usage is read', async () => {
     actor: { kind: 'session', sessionId: ctx.planner.id },
     idempotencyKey: 'late-stop',
     bodyHash: 'late-stop',
+    modelId: testModelId,
     replacementOf: null,
   });
   const reserved = await waitForRole(ctx.deps, ctx.opened.group.id, 'implementer');
@@ -572,6 +810,7 @@ test('a failed late stop stays retryable from resume', async () => {
     actor: { kind: 'session', sessionId: ctx.planner.id },
     idempotencyKey: 'late-retry',
     bodyHash: 'late-retry',
+    modelId: testModelId,
     replacementOf: null,
   });
   const reserved = await waitForRole(ctx.deps, ctx.opened.group.id, 'implementer');
@@ -626,6 +865,7 @@ test('a repeated end stops a platform session before it clears pending usage', a
     actor: { kind: 'session', sessionId: ctx.planner.id },
     idempotencyKey: 'stop-then-read',
     bodyHash: 'stop-then-read',
+    modelId: testModelId,
     replacementOf: null,
   });
   const reserved = await waitForRole(ctx.deps, ctx.opened.group.id, 'implementer');
@@ -780,6 +1020,7 @@ test('an end stops a reference attached while find is in flight', async () => {
     actor: { kind: 'session' as const, sessionId: ctx.planner.id },
     idempotencyKey: 'late-ref',
     bodyHash: 'late-ref',
+    modelId: testModelId,
     replacementOf: null,
     crashAt: 'after_reserve' as const,
   };
@@ -821,6 +1062,7 @@ test('a failed stop of a reference attached while find is in flight stays retrya
       actor: { kind: 'session', sessionId: ctx.planner.id },
       idempotencyKey: 'late-ref-retry',
       bodyHash: 'late-ref-retry',
+      modelId: testModelId,
       replacementOf: null,
       crashAt: 'after_reserve',
     })
@@ -925,6 +1167,7 @@ test('opening a group again with the same key returns the same group and planner
     goal: 'Move tax calculation behind an interface.',
     budget: '100',
     connectionId: ctx.connectionId,
+    modelId: testModelId,
     verificationMode: 'before_merge' as const,
     notes: [],
     instructions: 'Plan the work.',
@@ -956,6 +1199,7 @@ test('an overlapping start with the same key replays the reserved session', asyn
     actor: { kind: 'session' as const, sessionId: ctx.planner.id },
     idempotencyKey: 'same-start',
     bodyHash: 'same-start',
+    modelId: testModelId,
     replacementOf: null,
   };
   const results = await Promise.allSettled([
@@ -1019,6 +1263,7 @@ test('completing a start after an end intent stops the platform session', async 
       actor: { kind: 'session', sessionId: ctx.planner.id },
       idempotencyKey: 'end-during-start',
       bodyHash: 'end-during-start',
+      modelId: testModelId,
       replacementOf: null,
       crashAt: 'after_platform_accept',
     })
@@ -1061,6 +1306,7 @@ test('replaying a finished start does not report the session as live', async () 
     actor: { kind: 'session' as const, sessionId: ctx.planner.id },
     idempotencyKey: 'replay-ended',
     bodyHash: 'replay-ended',
+    modelId: testModelId,
     replacementOf: null,
   };
   const started = await startSession(ctx.deps, ctx.platforms, input);
@@ -1090,6 +1336,7 @@ test('a replay of a failed start stops the platform session that is still runnin
     actor: { kind: 'session' as const, sessionId: ctx.planner.id },
     idempotencyKey: 'failed-replay',
     bodyHash: 'failed-replay',
+    modelId: testModelId,
     replacementOf: null,
     crashAt: 'after_platform_accept' as const,
   };
@@ -1138,6 +1385,7 @@ test('a replay of an ended start finishes a pending usage read', async () => {
     actor: { kind: 'session' as const, sessionId: ctx.planner.id },
     idempotencyKey: 'ended-usage-replay',
     bodyHash: 'ended-usage-replay',
+    modelId: testModelId,
     replacementOf: null,
   };
   const started = await startSession(ctx.deps, ctx.platforms, input);
@@ -1170,6 +1418,7 @@ test('a replay of an ended start stops a platform session that appears later', a
     actor: { kind: 'session' as const, sessionId: ctx.planner.id },
     idempotencyKey: 'late-replay',
     bodyHash: 'late-replay',
+    modelId: testModelId,
     replacementOf: null,
     crashAt: 'after_reserve' as const,
   };
@@ -1229,6 +1478,7 @@ test('a final reading above the budget is stored and blocks the next start', asy
       actor: { kind: 'person', personId: ctx.admin.id },
       idempotencyKey: 'over-budget',
       bodyHash: 'over-budget',
+      modelId: testModelId,
       replacementOf: null,
     })
   ).rejects.toMatchObject({ code: 'cap_reached' });
@@ -1248,6 +1498,7 @@ test('ending a start whose reply was lost stops that platform session', async ()
     actor: { kind: 'session', sessionId: ctx.planner.id },
     idempotencyKey: 'lost-reply',
     bodyHash: 'lost-reply',
+    modelId: testModelId,
     replacementOf: null,
   });
 
@@ -1286,6 +1537,7 @@ test('a retry of a lost start recovers the platform session', async () => {
     actor: { kind: 'session' as const, sessionId: ctx.planner.id },
     idempotencyKey: 'lost-start-retry',
     bodyHash: 'lost-start-retry',
+    modelId: testModelId,
     replacementOf: null,
   };
 
@@ -1312,6 +1564,7 @@ test('a retry stays pending while the first start is still in flight', async () 
     actor: { kind: 'session' as const, sessionId: ctx.planner.id },
     idempotencyKey: 'in-flight',
     bodyHash: 'in-flight',
+    modelId: testModelId,
     replacementOf: null,
   };
   const first = startSession(ctx.deps, ctx.platforms, input);
@@ -1346,6 +1599,7 @@ test('a repeated open stays pending while the planner start is in flight', async
     goal: 'Move tax calculation behind an interface.',
     budget: '100',
     connectionId: ctx.connectionId,
+    modelId: testModelId,
     verificationMode: null,
     notes: [],
     instructions: 'Plan the work.',
@@ -1390,6 +1644,7 @@ test('an implementer confirms an end recorded by someone else', async () => {
     actor: { kind: 'session', sessionId: ctx.planner.id },
     idempotencyKey: 'ended-by-planner',
     bodyHash: 'ended-by-planner',
+    modelId: testModelId,
     replacementOf: null,
   });
 
@@ -1427,6 +1682,7 @@ test('a retry of an open whose planner reply was lost recovers that start', asyn
     goal: 'Move tax calculation behind an interface.',
     budget: '100',
     connectionId: ctx.connectionId,
+    modelId: testModelId,
     verificationMode: 'before_merge' as const,
     notes: [],
     instructions: 'Plan the work.',
@@ -1560,6 +1816,7 @@ test('a member cannot read an ended session from another group', async () => {
     goal: 'A second group with its own planner.',
     budget: '100',
     connectionId: first.connectionId,
+    modelId: testModelId,
     verificationMode: 'before_merge',
     notes: [],
     instructions: 'Plan the other work.',
@@ -1617,6 +1874,7 @@ test('an unavailable start does not report pending after the session has ended',
     actor: { kind: 'session', sessionId: ctx.planner.id },
     idempotencyKey: 'silent-start',
     bodyHash: 'silent-start',
+    modelId: testModelId,
     replacementOf: null,
   });
 
@@ -1635,6 +1893,7 @@ test('five wrong enrollment codes void the code', async () => {
     goal: 'Stop a code after five wrong attempts.',
     budget: '100',
     connectionId: ctx.connectionId,
+    modelId: testModelId,
     verificationMode: 'before_merge',
     notes: [],
     instructions: 'Plan the work.',
@@ -1680,6 +1939,7 @@ test('a repeated enrollment returns the same token', async () => {
     goal: 'Exchange one code for one token.',
     budget: '100',
     connectionId: ctx.connectionId,
+    modelId: testModelId,
     verificationMode: 'before_merge',
     notes: [],
     instructions: 'Plan the work.',
@@ -1727,6 +1987,7 @@ test('an ended start the platform does not know releases its place', async () =>
       actor: { kind: 'session', sessionId: ctx.planner.id },
       idempotencyKey: 'never-asked',
       bodyHash: 'never-asked',
+      modelId: testModelId,
       replacementOf: null,
       crashAt: 'after_reserve',
     })
@@ -1799,6 +2060,7 @@ test('a task is locked before the caller session', async () => {
     actor: { kind: 'session', sessionId: ctx.planner.id },
     idempotencyKey: 'lock-order',
     bodyHash: 'lock-order',
+    modelId: testModelId,
     replacementOf: null,
   });
 
@@ -2065,6 +2327,7 @@ test('only pull-request roles see the changeset', async () => {
     actor: { kind: 'session', sessionId: ctx.planner.id },
     idempotencyKey: 'changeset-writer',
     bodyHash: 'changeset-writer',
+    modelId: testModelId,
     replacementOf: null,
   });
 
@@ -2090,6 +2353,7 @@ test('an enrollment prompt names the enroll flags and not the token', async () =
     goal: 'Show the enroll command.',
     budget: '100',
     connectionId: ctx.connectionId,
+    modelId: testModelId,
     verificationMode: 'before_merge',
     notes: [],
     instructions: 'Plan the work.',
@@ -2111,6 +2375,7 @@ test('empty planner instructions do not leave a group behind', async () => {
     goal: 'Move tax calculation behind an interface.',
     budget: '100',
     connectionId: ctx.connectionId,
+    modelId: testModelId,
     verificationMode: 'before_merge' as const,
     notes: [],
     idempotencyKey: 'blank-instructions',
@@ -2170,6 +2435,7 @@ test('an implementer cannot move another task', async () => {
     actor: { kind: 'session', sessionId: ctx.planner.id },
     idempotencyKey: 'owned-writer',
     bodyHash: 'owned-writer',
+    modelId: testModelId,
     replacementOf: null,
   });
 
@@ -2226,6 +2492,7 @@ test('an ended implementer cannot move its task from a stale live flag', async (
     actor: { kind: 'session', sessionId: ctx.planner.id },
     idempotencyKey: 'ended-writer',
     bodyHash: 'ended-writer',
+    modelId: testModelId,
     replacementOf: null,
   });
 
@@ -2302,6 +2569,7 @@ test('a replay of a refused start keeps the platform error class', async () => {
     actor: { kind: 'session' as const, sessionId: ctx.planner.id },
     idempotencyKey: 'quota-start',
     bodyHash: 'quota-start',
+    modelId: testModelId,
     replacementOf: null,
   };
 
@@ -2365,6 +2633,7 @@ test('a second challenger is not a replacement', async () => {
     actor: { kind: 'session', sessionId: ctx.planner.id },
     idempotencyKey: 'challenger-1',
     bodyHash: 'challenger-1',
+    modelId: testModelId,
     replacementOf: null,
   });
   const second = await startSession(ctx.deps, ctx.platforms, {
@@ -2376,6 +2645,7 @@ test('a second challenger is not a replacement', async () => {
     actor: { kind: 'session', sessionId: ctx.planner.id },
     idempotencyKey: 'challenger-2',
     bodyHash: 'challenger-2',
+    modelId: testModelId,
     replacementOf: null,
   });
   const prompts = ctx.simulated.prompts();
@@ -2481,6 +2751,7 @@ test('a refused start does not spend a replacement', async () => {
     actor: { kind: 'session', sessionId: ctx.planner.id },
     idempotencyKey: 'refused-writer',
     bodyHash: 'refused-writer',
+    modelId: testModelId,
     replacementOf: null,
   });
   const again = await startSession(ctx.deps, ctx.platforms, {
@@ -2492,6 +2763,7 @@ test('a refused start does not spend a replacement', async () => {
     actor: { kind: 'session', sessionId: ctx.planner.id },
     idempotencyKey: 'first-writer',
     bodyHash: 'first-writer',
+    modelId: testModelId,
     replacementOf: null,
   });
   const prompt = requirePresent(
@@ -2520,6 +2792,7 @@ test('a planner start that hits a cap closes the group', async () => {
     goal: 'Do not leave a group without a planner.',
     budget: '100',
     connectionId: ctx.connectionId,
+    modelId: testModelId,
     verificationMode: 'before_merge' as const,
     notes: [],
     instructions: 'Plan the work.',
@@ -2575,6 +2848,7 @@ test('a released member cannot resume on a closed task', async () => {
     actor: { kind: 'session', sessionId: ctx.planner.id },
     idempotencyKey: 'closed-task-writer',
     bodyHash: 'closed-task-writer',
+    modelId: testModelId,
     replacementOf: null,
   });
 
@@ -2624,6 +2898,7 @@ test('a failed planner start closes the group on retry', async () => {
     goal: 'Close the group when the planner never starts.',
     budget: '100',
     connectionId: ctx.connectionId,
+    modelId: testModelId,
     verificationMode: 'before_merge' as const,
     notes: [],
     instructions: 'Plan the work.',
@@ -2663,6 +2938,7 @@ test('a retry of a failed group open returns the first error', async () => {
     goal: 'Return the first failure for the same key.',
     budget: '100',
     connectionId: ctx.connectionId,
+    modelId: testModelId,
     verificationMode: 'before_merge' as const,
     notes: [],
     instructions: 'Plan the work.',
@@ -2737,6 +3013,7 @@ test('the same key replaces two different sessions', async () => {
     actor: { kind: 'session', sessionId: ctx.planner.id },
     idempotencyKey: 'challenger-a',
     bodyHash: 'same-instructions',
+    modelId: testModelId,
     replacementOf: null,
   });
   const second = await startSession(ctx.deps, ctx.platforms, {
@@ -2748,6 +3025,7 @@ test('the same key replaces two different sessions', async () => {
     actor: { kind: 'session', sessionId: ctx.planner.id },
     idempotencyKey: 'challenger-b',
     bodyHash: 'same-instructions',
+    modelId: testModelId,
     replacementOf: null,
   });
 
@@ -2773,6 +3051,7 @@ test('the same key replaces two different sessions', async () => {
     actor: { kind: 'session', sessionId: ctx.planner.id },
     idempotencyKey: 'same-replace-key',
     bodyHash: 'same-instructions',
+    modelId: testModelId,
     replacementOf: first.session.id,
   });
   const replacedSecond = await startSession(ctx.deps, ctx.platforms, {
@@ -2784,6 +3063,7 @@ test('the same key replaces two different sessions', async () => {
     actor: { kind: 'session', sessionId: ctx.planner.id },
     idempotencyKey: 'same-replace-key',
     bodyHash: 'same-instructions',
+    modelId: testModelId,
     replacementOf: second.session.id,
   });
 
@@ -2902,6 +3182,7 @@ test('a failed cleanup of a late start stays retryable', async () => {
     actor: { kind: 'session', sessionId: ctx.planner.id },
     idempotencyKey: 'late-cleanup',
     bodyHash: 'late-cleanup',
+    modelId: testModelId,
     replacementOf: null,
   });
   const reserved = await waitForRole(ctx.deps, ctx.opened.group.id, 'implementer');
@@ -2960,6 +3241,7 @@ test('ending a refused start leaves the row unchanged', async () => {
     actor: { kind: 'session', sessionId: ctx.planner.id },
     idempotencyKey: 'refused-end',
     bodyHash: 'refused-end',
+    modelId: testModelId,
     replacementOf: null,
   });
   const endsBefore = ctx.simulated.calls().filter(call => call === 'end').length;
@@ -2989,6 +3271,7 @@ test('ending a compensated start retries the stop once', async () => {
     actor: { kind: 'session', sessionId: ctx.planner.id },
     idempotencyKey: 'retry-stop',
     bodyHash: 'retry-stop',
+    modelId: testModelId,
     replacementOf: null,
   });
   const reserved = await waitForRole(ctx.deps, ctx.opened.group.id, 'implementer');
@@ -3211,6 +3494,7 @@ test('a platform session that appears after compensation is stopped', async () =
     actor: { kind: 'session', sessionId: ctx.planner.id },
     idempotencyKey: 'late-create',
     bodyHash: 'late-create',
+    modelId: testModelId,
     replacementOf: null,
     crashAt: 'after_platform_accept',
   });
@@ -3258,6 +3542,7 @@ test('ending a compensated start looks for a platform session that appeared late
     actor: { kind: 'session', sessionId: ctx.planner.id },
     idempotencyKey: 'late-end',
     bodyHash: 'late-end',
+    modelId: testModelId,
     replacementOf: null,
     crashAt: 'after_platform_accept',
   });
@@ -3299,6 +3584,7 @@ test('an end error during start is not a refused start', async () => {
     actor: { kind: 'session', sessionId: ctx.planner.id },
     idempotencyKey: 'end-quota',
     bodyHash: 'end-quota',
+    modelId: testModelId,
     replacementOf: null,
   });
   const reserved = await waitForRole(ctx.deps, ctx.opened.group.id, 'implementer');
@@ -3340,6 +3626,7 @@ test('recovery stops a reference attached to a compensated start', async () => {
     actor: { kind: 'session', sessionId: ctx.planner.id },
     idempotencyKey: 'attach-stop',
     bodyHash: 'attach-stop',
+    modelId: testModelId,
     replacementOf: null,
     crashAt: 'after_platform_accept',
   });
@@ -3398,6 +3685,7 @@ test('a failed stop of a reference attached during recovery stays retryable', as
     actor: { kind: 'session', sessionId: ctx.planner.id },
     idempotencyKey: 'attach-retry',
     bodyHash: 'attach-retry',
+    modelId: testModelId,
     replacementOf: null,
     crashAt: 'after_platform_accept',
   });
@@ -3477,6 +3765,7 @@ test('an enrollment code expires from the moment it is created', async () => {
     goal: 'A code must expire while the start is still running.',
     budget: '100',
     connectionId: ctx.connectionId,
+    modelId: testModelId,
     verificationMode: 'before_merge',
     notes: [],
     instructions: 'Plan the work.',
@@ -3555,6 +3844,7 @@ test('an ended session and a refused start do not keep an enrollment code', asyn
     goal: 'Ending a session voids its enrollment code.',
     budget: '100',
     connectionId: ctx.connectionId,
+    modelId: testModelId,
     verificationMode: 'before_merge',
     notes: [],
     instructions: 'Plan the work.',
@@ -3593,6 +3883,7 @@ test('an ended session and a refused start do not keep an enrollment code', asyn
     goal: 'A refused start voids its enrollment code.',
     budget: '100',
     connectionId: ctx.connectionId,
+    modelId: testModelId,
     verificationMode: 'before_merge',
     notes: [],
     instructions: 'Plan the work.',
@@ -3660,6 +3951,7 @@ async function endedBeforePlatformAccept(
       actor: { kind: 'session', sessionId: ctx.planner.id },
       idempotencyKey: title,
       bodyHash: title,
+      modelId: testModelId,
       replacementOf: null,
       crashAt: 'after_reserve',
     })

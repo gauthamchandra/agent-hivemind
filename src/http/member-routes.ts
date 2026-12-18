@@ -93,6 +93,7 @@ export async function memberStart(
     taskId: requireTaskId(readString(body, 'task_id')),
     role,
     instructions: readString(body, 'instructions'),
+    modelId: readString(body, 'model_id'),
     actor: { kind: 'session', sessionId: active.id },
     idempotencyKey: requireIdempotency(request),
     bodyHash: sha256Hex(raw),

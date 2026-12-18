@@ -30,8 +30,8 @@ import { createSimulatedPlatform } from '@/platform/simulated/adapter.ts';
 import type { PlatformAdapter, Platforms } from '@/ports/platform.ts';
 import type { UnitOfWork } from '@/ports/storage.ts';
 import { requirePresent } from '@/testing/assertions.ts';
-import { note } from '@/testing/fixtures.ts';
-import { simulatedAdapterName } from '@/testing/platforms.ts';
+import { note, testModelId } from '@/testing/fixtures.ts';
+import { listModelsAs, simulatedAdapterName } from '@/testing/platforms.ts';
 import { addChild, team } from '@/testing/team.ts';
 import { runAfterTest } from '@/testing/teardown.ts';
 import { waitUntil } from '@/testing/wait.ts';
@@ -96,9 +96,17 @@ test('an ACU reading and a token reading stay on their own groups', async () => 
   const platforms: Platforms = {
     require(id) {
       if (id === ctx.connectionId) {
-        return { adapter: ctx.simulated.adapter, connection: ctx.simulated.connection() };
+        return {
+          adapter: listModelsAs(ctx.simulated.adapter, [testModelId]),
+          connection: ctx.simulated.connection(),
+        };
       }
-      if (id === tokenId) return { adapter: token.adapter, connection: token.connection() };
+      if (id === tokenId) {
+        return {
+          adapter: listModelsAs(token.adapter, [testModelId]),
+          connection: token.connection(),
+        };
+      }
 
       throw new HivemindError('not_found', 'No connection with that identifier exists.');
     },
@@ -113,6 +121,7 @@ test('an ACU reading and a token reading stay on their own groups', async () => 
     verificationMode: 'before_merge',
     notes: [],
     instructions: 'Plan the token work.',
+    modelId: testModelId,
     idempotencyKey: 'token-group',
     bodyHash: 'token-group',
   });
@@ -173,6 +182,7 @@ test('a reached budget refuses the next start', async () => {
       actor: { kind: 'session', sessionId: ctx.planner.id },
       idempotencyKey: 'over-budget',
       bodyHash: 'over-budget',
+      modelId: testModelId,
       replacementOf: null,
     })
   ).rejects.toMatchObject({ code: 'cap_reached', details: { cap: 'budget' } });
@@ -361,6 +371,7 @@ test('a later attempt waits behind a session that has not been tried', async () 
     actor: { kind: 'session', sessionId: ctx.planner.id },
     idempotencyKey: 'attempt-order',
     bodyHash: 'attempt-order',
+    modelId: testModelId,
     replacementOf: null,
   });
 
@@ -516,6 +527,7 @@ test('a poll result that does not fit the deadline stays open', async () => {
     actor: { kind: 'session', sessionId: ctx.planner.id },
     idempotencyKey: 'wait-poll-result',
     bodyHash: 'wait-poll-result',
+    modelId: testModelId,
     replacementOf: null,
   });
 
@@ -614,6 +626,7 @@ test('one bad open poll result does not stop the rest of the run', async () => {
     actor: { kind: 'session', sessionId: ctx.planner.id },
     idempotencyKey: 'other-session',
     bodyHash: 'other-session',
+    modelId: testModelId,
     replacementOf: null,
   });
 
@@ -1346,6 +1359,7 @@ test('a live session the poll saw stopped still holds its role until it ends', a
       actor: { kind: 'session', sessionId: ctx.planner.id },
       idempotencyKey: 'replace-live-session',
       bodyHash: 'replace-live-session',
+      modelId: testModelId,
       replacementOf: other.id,
     })
   ).rejects.toMatchObject({
@@ -1415,7 +1429,10 @@ function platformsWith(ctx: Ctx, others: OtherWorkspace[]): Platforms {
   return {
     require(id) {
       if (id === ctx.connectionId) {
-        return { adapter: ctx.simulated.adapter, connection: ctx.simulated.connection() };
+        return {
+          adapter: listModelsAs(ctx.simulated.adapter, [testModelId]),
+          connection: ctx.simulated.connection(),
+        };
       }
 
       const other = others.find(item => item.connectionId === id);
@@ -1424,7 +1441,10 @@ function platformsWith(ctx: Ctx, others: OtherWorkspace[]): Platforms {
         throw new HivemindError('not_found', 'No connection with that identifier exists.');
       }
 
-      return { adapter: other.platform.adapter, connection: other.platform.connection() };
+      return {
+        adapter: listModelsAs(other.platform.adapter, [testModelId]),
+        connection: other.platform.connection(),
+      };
     },
   };
 }
@@ -1444,6 +1464,7 @@ async function startPlannerIn(
     verificationMode: 'before_merge',
     notes: [],
     instructions: 'Plan the workspace.',
+    modelId: testModelId,
     idempotencyKey: `group-${workspace.id}`,
     bodyHash: `group-${workspace.id}`,
   });
@@ -1500,6 +1521,7 @@ async function startOtherSession(ctx: Ctx, key: string) {
     actor: { kind: 'session', sessionId: ctx.planner.id },
     idempotencyKey: key,
     bodyHash: key,
+    modelId: testModelId,
     replacementOf: null,
   });
 

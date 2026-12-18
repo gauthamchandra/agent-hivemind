@@ -91,6 +91,7 @@ export async function openRoute(
       verificationMode: readMode(body.verification_mode),
       notes: [],
       instructions: readString(body, 'instructions'),
+      modelId: readString(body, 'model_id'),
       idempotencyKey: requireIdempotency(request),
       bodyHash: sha256Hex(raw),
     });

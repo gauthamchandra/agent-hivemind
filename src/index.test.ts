@@ -58,11 +58,8 @@ test('a restarted process keeps the connection that existing groups use', async 
     first,
     requirePresent(first.bootstrapSecret, 'the first start should print a bootstrap key')
   );
-  const created = await createCheckoutGroup(first, creatorKey, 'restart-group');
-  const createdBody = created.body as { group: { id: string; connection_id: string } };
 
-  expectStatus(created, 201);
-
+  expect(first.connection.adapter).toBe('simulated');
   await first.stop();
 
   const second = await startHivemindAfterTest({
@@ -70,16 +67,16 @@ test('a restarted process keeps the connection that existing groups use', async 
     dataDir: directory,
     responseKey: testResponseKey,
   });
-  const again = await createCheckoutGroup(second, creatorKey, 'restart-group-2', {
+  const again = await createCheckoutGroup(second, creatorKey, 'restart-group', {
     name: 'Payments',
     goal: 'Record the second group after a restart.',
     budget: '80',
     instructions: 'Plan the payments work.',
   });
-  const againBody = again.body as { group: { connection_id: string } };
 
-  expectStatus(again, 201);
-  expect(againBody.group.connection_id).toBe(createdBody.group.connection_id);
+  expectStatus(again, 422);
+  expect((again.body.error as { code?: string }).code).toBe('validation_failed');
+  expect(second.connection).toEqual(first.connection);
 });
 
 test('a human channel address that is not public stops startup and the error does not repeat it', async () => {
@@ -141,7 +138,7 @@ test('a simulated connection stays simulated when a key is added later', async (
     requirePresent(first.bootstrapSecret, 'the first start should print a bootstrap key')
   );
 
-  expectStatus(await createCheckoutGroup(first, creatorKey, 'stay-simulated'), 201);
+  expect(first.connection.adapter).toBe('simulated');
   await first.stop();
 
   const second = await startHivemindAfterTest({
@@ -150,6 +147,9 @@ test('a simulated connection stays simulated when a key is added later', async (
     responseKey: testResponseKey,
     cursorApiKey: 'cursor-test-key',
   });
+  const opened = await createCheckoutGroup(second, creatorKey, 'stay-simulated');
 
-  expectStatus(await createCheckoutGroup(second, creatorKey, 'stay-simulated-2'), 201);
+  expect(second.connection).toEqual(first.connection);
+  expectStatus(opened, 422);
+  expect((opened.body.error as { code?: string }).code).toBe('validation_failed');
 });
