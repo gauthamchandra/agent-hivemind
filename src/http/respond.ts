@@ -121,13 +121,25 @@ export function platformFailure(errorClass: PlatformErrorClass): HivemindError {
   return new HivemindError('validation_failed', 'The platform rejected the start.');
 }
 
-/** The HTTP error for a platform failure that happened before a start was reserved. */
+/** The HTTP error for a platform failure that escaped a route. */
 export function reportedPlatformError(error: PlatformError): HivemindError {
   if (error.errorClass === 'unavailable') {
     return new HivemindError('platform_unavailable', 'The platform did not answer.');
   }
 
-  return platformFailure(error.errorClass);
+  if (error.errorClass === 'auth') {
+    return new HivemindError('platform_auth_failed', 'The platform refused the credential.');
+  }
+
+  if (error.errorClass === 'rate_limited') {
+    return new HivemindError('platform_rate_limited', 'The platform asked the service to slow.');
+  }
+
+  if (error.errorClass === 'quota') {
+    return new HivemindError('platform_quota', 'The platform account reached a limit.');
+  }
+
+  return new HivemindError('validation_failed', 'The platform refused the request.');
 }
 
 export function parseJson(text: string): Record<string, unknown> {
