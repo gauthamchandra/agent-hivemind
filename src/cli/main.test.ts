@@ -109,9 +109,10 @@ test('whoami json reports the planner', async () => {
 
   expect(await runHivemind({ ...cli.io, args: ['whoami', '--json'] })).toBe(0);
 
-  const who = JSON.parse(cli.out.join('\n')) as { role: string };
+  const who = JSON.parse(cli.out.join('\n')) as { role: string; model_ids: string[] };
 
   expect(who.role).toBe('planner');
+  expect(who.model_ids).toEqual([testModelId]);
 });
 test('task list includes the root', async () => {
   const cli = await enrolledCli();
@@ -270,6 +271,7 @@ test('whoami without json prints the role', async () => {
 
   expect(await runHivemind({ ...cli.io, args: ['whoami'] })).toBe(0);
   expect(cli.out.join('\n')).toContain('planner');
+  expect(cli.out.join('\n')).toContain(`Models: ${testModelId}`);
   expect(cli.out.join('\n')).not.toBe('whoami');
 });
 test('a repeated enroll uses the same idempotency key', async () => {

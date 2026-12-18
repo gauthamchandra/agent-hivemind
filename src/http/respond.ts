@@ -7,7 +7,7 @@ import type { ConnectionId, PersonId, WorkspaceId } from '@/domain/ids.ts';
 import { requirePersonId, requireWorkspaceId } from '@/domain/ids.ts';
 import type { EvidenceEntry, SessionRecord, TaskState, VerificationMode } from '@/domain/model.ts';
 import { isTaskState, isVerificationMode } from '@/domain/model.ts';
-import type { PlatformErrorClass } from '@/domain/platform.ts';
+import type { PlatformError, PlatformErrorClass } from '@/domain/platform.ts';
 import type { Platforms } from '@/ports/platform.ts';
 
 export const maxBody = 256 * 1024;
@@ -119,6 +119,15 @@ export function platformFailure(errorClass: PlatformErrorClass): HivemindError {
   }
 
   return new HivemindError('validation_failed', 'The platform rejected the start.');
+}
+
+/** The HTTP error for a platform failure that happened before a start was reserved. */
+export function reportedPlatformError(error: PlatformError): HivemindError {
+  if (error.errorClass === 'unavailable') {
+    return new HivemindError('platform_unavailable', 'The platform did not answer.');
+  }
+
+  return platformFailure(error.errorClass);
 }
 
 export function parseJson(text: string): Record<string, unknown> {

@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { defaultWorkspaceId, requireGroupId, requireSessionId } from '@/domain/ids.ts';
+import { PlatformError } from '@/domain/platform.ts';
 import { requirePresent } from '@/testing/assertions.ts';
 import { bootHttpService, type HttpService } from '@/testing/boot.ts';
 import { passingCheckEvidence, pullRequestEvidence, testModelId } from '@/testing/fixtures.ts';
@@ -10,7 +11,7 @@ import {
   expectStatus,
   sendJson,
 } from '@/testing/http.ts';
-import { enrollmentCodeIn, promptMentioning } from '@/testing/platforms.ts';
+import { enrollmentCodeIn, promptMentioning, replaceAdapter } from '@/testing/platforms.ts';
 
 function errorCode(body: Record<string, unknown>): string {
   const error = body.error as { code?: string } | undefined;
@@ -21,6 +22,35 @@ function errorCode(body: Record<string, unknown>): string {
 async function creatorKey(ctx: HttpService): Promise<string> {
   return bootstrapCreatorKey(ctx.server, ctx.bootstrap);
 }
+
+test('a catalog auth failure is platform_auth_failed and the group stays open', async () => {
+  const ctx = await bootHttpService();
+
+  replaceAdapter(ctx, {
+    ...ctx.simulated.adapter,
+    listModels: () =>
+      Promise.reject(new PlatformError('auth', 'The platform refused the credential.')),
+  });
+
+  const key = await creatorKey(ctx);
+  const refused = await createCheckoutGroup(ctx.server, key, 'catalog-auth');
+
+  expectStatus(refused, 502);
+  expect(errorCode(refused.body)).toBe('platform_auth_failed');
+
+  const groups = await ctx.db.query<{ status: string }>('SELECT status FROM groups');
+
+  expect(groups.rows.map(row => row.status)).toEqual(['open']);
+
+  replaceAdapter(ctx, {
+    ...ctx.simulated.adapter,
+    listModels: () => Promise.resolve([testModelId]),
+  });
+
+  const opened = await createCheckoutGroup(ctx.server, key, 'catalog-auth');
+
+  expectStatus(opened, 201);
+});
 
 test('a bootstrap key cannot mint another bootstrap key', async () => {
   const ctx = await bootHttpService();

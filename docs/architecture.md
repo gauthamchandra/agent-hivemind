@@ -189,8 +189,9 @@ list while that time is not more than 12 hours before the service clock. When no
 or the stored time is older than 12 hours, the service asks `listModels` on the adapter the
 connection row selected and replaces the row. A model the platform adds during those 12 hours is
 absent until the next load that fetches. Session start is the caller that loads the catalog. It
-refuses a model id that is not in the list that load returns. The group's model tier and role
-tiers do not supply that id. See
+refuses a model id that is not in the list that load returns. A session reading itself gets
+that same list. The group's model tier and role tiers do not supply the id a start must name.
+See
 [ADR 0015](adr/0015-the-next-read-fetches-the-model-catalog-when-its-stored-row-is-missing-or-stale.md).
 
 Failures carry one of six classes: `auth`, `rate_limited`, `quota`, `invalid`, `not_found`,
