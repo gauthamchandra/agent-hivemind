@@ -1,5 +1,4 @@
 import { escalateSession } from '@/core/escalate.ts';
-import { loadModelCatalog } from '@/core/model-catalog.ts';
 import { endSession } from '@/core/session-end.ts';
 import { releaseSession, resumeSession } from '@/core/session-release.ts';
 import { HivemindError } from '@/domain/errors.ts';
@@ -25,8 +24,6 @@ export async function selfRoute(
   const { deps } = options;
   if (request.method === 'GET' && path === '/v1/session') {
     const group = await deps.store.group(active.workspace_id, active.group_id);
-    const modelIds =
-      group === null ? [] : await loadModelCatalog(deps, options.platforms, group.connection_id);
 
     return json(200, {
       id: active.id,
@@ -38,7 +35,6 @@ export async function selfRoute(
       parent_session_id: active.parent_session_id,
       attempt: active.attempt,
       title: active.title,
-      model_ids: modelIds,
     });
   }
 

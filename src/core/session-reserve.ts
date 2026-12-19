@@ -5,7 +5,6 @@ import { composePrompt } from '@/core/prompt.ts';
 import { requireBoundedText } from '@/core/record-checks.ts';
 import { occupancyFor } from '@/core/session-caps.ts';
 import {
-  admitStart,
   lockStart,
   refuseStartCaps,
   requireReplaced,
@@ -39,7 +38,15 @@ export async function prepareStart(
   platforms: Platforms,
   input: StartInput
 ): Promise<Reserved> {
-  const admitted = await deps.store.transact(tx => admitStart(tx, input));
+  const admitted = await deps.store.transact(async tx => {
+    const locked = await lockStart(tx, input, callerOf(input));
+
+    if (locked.replay) return { replay: true as const, session: locked.session };
+
+    await requireStarter(tx, input, locked.group, locked.task, locked.root);
+
+    return { replay: false as const, connectionId: locked.group.connection_id };
+  });
 
   if (admitted.replay) return admitted;
 

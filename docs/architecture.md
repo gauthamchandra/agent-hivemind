@@ -189,8 +189,8 @@ list while that time is not more than 12 hours before the service clock. When no
 or the stored time is older than 12 hours, the service asks `listModels` on the adapter the
 connection row selected and replaces the row. A model the platform adds during those 12 hours is
 absent until the next load that fetches. Session start is the caller that loads the catalog. It
-refuses a model id that is not in the list that load returns. A session reading itself gets
-that same list. The group's model tier and role tiers do not supply the id a start must name.
+refuses a model id that is not in the list that load returns. The group's model tier and role
+tiers do not supply the id a start must name.
 See
 [ADR 0015](adr/0015-the-next-read-fetches-the-model-catalog-when-its-stored-row-is-missing-or-stale.md).
 
@@ -676,8 +676,8 @@ This list is the gap between what the code models and what a running system can 
    [ADR 0005](adr/0005-spend-is-polled-while-sessions-run.md).
 3. **A live Cursor account is not part of the tests.** The Cursor adapter speaks the Cloud
    Agents API, and the conformance run uses recorded responses. A new database without
-   `CURSOR_API_KEY` uses the simulated platform, and that planner never reports. A database
-   that already saved `cursor` does not start without the key. See
+   `CURSOR_API_KEY` uses the simulated platform, which lists no model ids, so a start is
+   refused. A database that already saved `cursor` does not start without the key. See
    [ADR 0012](adr/0012-the-connection-row-picks-the-platform-adapter.md).
 4. **A person can open a group and read or send its mail.** Ending a session, failing a task,
    and changing a budget still have no person route, though the services behind each accept a

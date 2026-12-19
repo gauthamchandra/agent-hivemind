@@ -268,9 +268,11 @@ A connection whose adapter lists models accepts an id from that list. The reply 
 3 again with the same key and you get the same group. Change the body and keep the key and
 you get `409 idempotency_conflict`.
 
-That is as far as a person can drive it today. The simulated platform runs no agent, so the
-planner never reports back, and every other route needs a session token. To watch a whole
-group go from `planned` to `done` over HTTP, run the scripted test:
+That is as far as a person can drive it today. A simulated connection lists no model ids, so
+the curl above cannot start a planner. A connection whose adapter lists models can start one.
+The simulated platform still runs no agent, so that planner never reports back, and every
+other route needs a session token. To watch a whole group go from `planned` to `done` over
+HTTP, run the scripted test:
 
 ```bash
 bun test src/http/server.test.ts -t "scripted group reaches done"

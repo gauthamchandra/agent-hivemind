@@ -38,12 +38,7 @@ function isRow(value: unknown): value is Record<string, unknown> {
 
 export function describe(body: Record<string, unknown>, fallback: string): string {
   if (typeof body.role === 'string' && typeof body.group_name === 'string') {
-    const line = `${body.role} on ${String(body.task_id)} in ${body.group_name}`;
-    const models = Array.isArray(body.model_ids)
-      ? body.model_ids.filter((id): id is string => typeof id === 'string')
-      : [];
-
-    return models.length === 0 ? line : `${line}\nModels: ${models.join(', ')}`;
+    return `${body.role} on ${String(body.task_id)} in ${body.group_name}`;
   }
 
   if (Array.isArray(body.events)) {
