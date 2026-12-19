@@ -52,6 +52,88 @@ test('a catalog auth failure is platform_auth_failed and the group stays open', 
   expectStatus(opened, 201);
 });
 
+test.each([
+  ['unavailable', 502, 'platform_unavailable'],
+  ['rate_limited', 503, 'platform_rate_limited'],
+  ['quota', 409, 'platform_quota'],
+  ['invalid', 422, 'validation_failed'],
+  ['not_found', 422, 'validation_failed'],
+] as const)('catalog failure %s returns HTTP %i with %s', async (errorClass, status, code) => {
+  const ctx = await bootHttpService();
+  const platformMessage = 'Adapter diagnostic for this test.';
+  replaceAdapter(ctx, {
+    ...ctx.simulated.adapter,
+    listModels: () => Promise.reject(new PlatformError(errorClass, platformMessage)),
+  });
+
+  const key = await creatorKey(ctx);
+  const refused = await createCheckoutGroup(ctx.server, key, 'catalog-failure');
+
+  expectStatus(refused, status);
+  expect(errorCode(refused.body)).toBe(code);
+  expect(JSON.stringify(refused.body)).not.toContain(platformMessage);
+});
+
+test('opening a group requires model_id in the HTTP body', async () => {
+  const ctx = await bootHttpService();
+  const key = await creatorKey(ctx);
+
+  const refused = await createCheckoutGroup(ctx.server, key, 'missing-planner-model', {
+    model_id: undefined,
+  });
+
+  expectStatus(refused, 422);
+  expect(refused.body.error).toMatchObject({
+    code: 'validation_failed',
+    details: { field: 'model_id' },
+  });
+
+  const opened = await createCheckoutGroup(ctx.server, key, 'missing-planner-model');
+
+  expectStatus(opened, 201);
+});
+
+test('member start and replacement reject a missing or non-string model_id', async () => {
+  const ctx = await bootHttpService();
+  const key = await creatorKey(ctx);
+  const created = await createCheckoutGroup(ctx.server, key, 'member-model-group');
+
+  expectStatus(created, 201);
+
+  const root = created.body.root as { id: string };
+  const planner = created.body.session as { id: string };
+  const token = requirePresent(
+    ctx.simulated.secretFor(planner.id),
+    'the planner token should be injected'
+  );
+  const member = { role: 'challenger', task_id: root.id, instructions: 'Review the plan.' };
+  const missing = await sendJson(ctx.server, 'POST', '/v1/sessions', member, {
+    ...bearer(token),
+    'idempotency-key': 'member-model',
+  });
+
+  expectStatus(missing, 422);
+  expect(missing.body.error).toMatchObject({
+    code: 'validation_failed',
+    details: { field: 'model_id' },
+  });
+
+  const challenger = await startMember(ctx, token, 'challenger', root.id, member.instructions);
+  const invalid = await sendJson(
+    ctx.server,
+    'POST',
+    `/v1/sessions/${challenger.id}/replace`,
+    { instructions: 'Continue the review.', model_id: 42 },
+    { ...bearer(token), 'idempotency-key': 'replacement-model' }
+  );
+
+  expectStatus(invalid, 422);
+  expect(invalid.body.error).toMatchObject({
+    code: 'validation_failed',
+    details: { field: 'model_id' },
+  });
+});
+
 test('a bootstrap key cannot mint another bootstrap key', async () => {
   const ctx = await bootHttpService();
 

@@ -391,6 +391,40 @@ test('a start fetches the catalog when the stored row is missing or stale', asyn
   expect(calls).toBe(2);
 });
 
+test('a start replay returns the reserved session when the catalog is unavailable', async () => {
+  const ctx = await withPlanner();
+  const input = {
+    workspaceId: defaultWorkspaceId,
+    groupId: ctx.opened.group.id,
+    taskId: ctx.opened.root.id,
+    role: 'challenger' as const,
+    instructions: 'Review the plan.',
+    modelId: testModelId,
+    actor: { kind: 'session' as const, sessionId: ctx.planner.id },
+    idempotencyKey: 'catalog-replay',
+    bodyHash: 'catalog-replay-body',
+    replacementOf: null,
+  };
+  const started = await startSession(ctx.deps, ctx.platforms, input);
+
+  expect(started.outcome).toBe('live');
+
+  ctx.deps.clock.advance(modelCatalogFreshForMs + 1);
+  const catalogFailure = new PlatformError('unavailable', 'The catalog is unavailable.');
+  const platforms = createTestPlatforms(ctx.connectionId, ctx.simulated, {
+    ...ctx.simulated.adapter,
+    listModels: () => Promise.reject(catalogFailure),
+  });
+
+  const replay = await startSession(ctx.deps, platforms, input);
+
+  expect(replay.outcome).toBe('live');
+  expect(replay.session.id).toBe(started.session.id);
+  await expect(
+    startSession(ctx.deps, platforms, { ...input, idempotencyKey: 'new-start' })
+  ).rejects.toBe(catalogFailure);
+});
+
 test('a failed catalog fetch leaves the group open so the same key can try again', async () => {
   const ctx = await boot();
   let fail = true;
