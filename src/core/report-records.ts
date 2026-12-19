@@ -42,6 +42,7 @@ export async function reportTransition(
     evidence: EvidenceEntry[];
     nextVerificationMode: VerificationMode | null;
     idempotency?: IdempotencyInput;
+    unlessPlannerStarted?: boolean;
   }
 ): Promise<{ task: Task; group: Group }> {
   return deps.store.transact(async tx => {
@@ -51,6 +52,14 @@ export async function reportTransition(
     const existing = await replayedRecord(tx, input.workspaceId, input.idempotency);
 
     if (existing) return storedTransition(existing.response) ?? { task, group };
+
+    if (input.unlessPlannerStarted) {
+      const sessions = await tx.groupSessions(input.workspaceId, input.groupId);
+
+      if (sessions.some(session => session.role === 'planner' && session.life !== 'start_failed')) {
+        return { task, group };
+      }
+    }
 
     if (task.version !== input.expectedVersion) {
       throw new HivemindError('conflict', 'The task changed since it was read.', {

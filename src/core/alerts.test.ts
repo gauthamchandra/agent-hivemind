@@ -31,9 +31,9 @@ import type { SessionRecord } from '@/domain/model.ts';
 import { PlatformError } from '@/domain/platform.ts';
 import type { PlatformAdapter, Platforms } from '@/ports/platform.ts';
 import { requirePresent } from '@/testing/assertions.ts';
-import { bootService } from '@/testing/boot.ts';
+import { bootService, saveBootConnection } from '@/testing/boot.ts';
 import type { TestDeps } from '@/testing/deps.ts';
-import { checkoutGroup } from '@/testing/fixtures.ts';
+import { checkoutGroup, testModelId } from '@/testing/fixtures.ts';
 import { addChild, team } from '@/testing/team.ts';
 import { runAfterTest } from '@/testing/teardown.ts';
 
@@ -122,6 +122,7 @@ test('a session that has not enrolled is reported once and clears after enrollme
     role: 'creator',
     expiresAt: null,
   });
+  await saveBootConnection(fresh);
 
   const opened = await openGroup(fresh.deps, fresh.platforms, {
     workspaceId: defaultWorkspaceId,
@@ -980,6 +981,7 @@ async function startImplementer(ctx: Ctx): Promise<SessionRecord> {
     actor: { kind: 'session', sessionId: ctx.planner.id },
     idempotencyKey: 'start-implementer',
     bodyHash: 'start-implementer',
+    modelId: testModelId,
     replacementOf: null,
   });
 

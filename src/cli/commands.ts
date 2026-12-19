@@ -183,6 +183,7 @@ export async function memberCommand(io: Io, parsed: Parsed): Promise<number | nu
           role: flag(parsed, 'role'),
           task_id: flag(parsed, 'task'),
           instructions: flag(parsed, 'instructions'),
+          model_id: flag(parsed, 'model'),
         },
         true
       ),
@@ -197,7 +198,7 @@ export async function memberCommand(io: Io, parsed: Parsed): Promise<number | nu
         io,
         'POST',
         `/v1/sessions/${flag(parsed, 'session')}/replace`,
-        { instructions: flag(parsed, 'instructions') },
+        { instructions: flag(parsed, 'instructions'), model_id: flag(parsed, 'model') },
         true
       ),
       parsed.json,

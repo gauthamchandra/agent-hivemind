@@ -216,7 +216,9 @@ and never goes down.
 
 Each edge below lists its trigger and what it does to the places.
 
-- **Start, into `starting`.** A start request passes every cap. Places: +1 live, +1 total.
+- **Start, into `starting`.** A start request names a model id the connection's catalog lists,
+  and it passes every cap. An id that is not listed is refused before a place is taken.
+  Places: +1 live, +1 total.
   It inserts the row, a spawn-log row and a `session_started` event.
 - **`starting` to `live`.** The platform accepts the start, or a lookup by key finds the
   session. Places: none. It stores the platform reference and address.

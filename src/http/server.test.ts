@@ -1,8 +1,9 @@
 import { expect, test } from 'bun:test';
 import { defaultWorkspaceId, requireGroupId, requireSessionId } from '@/domain/ids.ts';
+import { PlatformError } from '@/domain/platform.ts';
 import { requirePresent } from '@/testing/assertions.ts';
 import { bootHttpService, type HttpService } from '@/testing/boot.ts';
-import { passingCheckEvidence, pullRequestEvidence } from '@/testing/fixtures.ts';
+import { passingCheckEvidence, pullRequestEvidence, testModelId } from '@/testing/fixtures.ts';
 import {
   bearer,
   bootstrapCreatorKey,
@@ -10,7 +11,7 @@ import {
   expectStatus,
   sendJson,
 } from '@/testing/http.ts';
-import { enrollmentCodeIn, promptMentioning } from '@/testing/platforms.ts';
+import { enrollmentCodeIn, promptMentioning, replaceAdapter } from '@/testing/platforms.ts';
 
 function errorCode(body: Record<string, unknown>): string {
   const error = body.error as { code?: string } | undefined;
@@ -21,6 +22,117 @@ function errorCode(body: Record<string, unknown>): string {
 async function creatorKey(ctx: HttpService): Promise<string> {
   return bootstrapCreatorKey(ctx.server, ctx.bootstrap);
 }
+
+test('a catalog auth failure is platform_auth_failed and the group stays open', async () => {
+  const ctx = await bootHttpService();
+
+  replaceAdapter(ctx, {
+    ...ctx.simulated.adapter,
+    listModels: () =>
+      Promise.reject(new PlatformError('auth', 'The platform refused the credential.')),
+  });
+
+  const key = await creatorKey(ctx);
+  const refused = await createCheckoutGroup(ctx.server, key, 'catalog-auth');
+
+  expectStatus(refused, 502);
+  expect(errorCode(refused.body)).toBe('platform_auth_failed');
+
+  const groups = await ctx.db.query<{ status: string }>('SELECT status FROM groups');
+
+  expect(groups.rows.map(row => row.status)).toEqual(['open']);
+
+  replaceAdapter(ctx, {
+    ...ctx.simulated.adapter,
+    listModels: () => Promise.resolve([testModelId]),
+  });
+
+  const opened = await createCheckoutGroup(ctx.server, key, 'catalog-auth');
+
+  expectStatus(opened, 201);
+});
+
+test.each([
+  ['unavailable', 502, 'platform_unavailable'],
+  ['rate_limited', 503, 'platform_rate_limited'],
+  ['quota', 409, 'platform_quota'],
+  ['invalid', 422, 'validation_failed'],
+  ['not_found', 422, 'validation_failed'],
+] as const)('catalog failure %s returns HTTP %i with %s', async (errorClass, status, code) => {
+  const ctx = await bootHttpService();
+  const platformMessage = 'Adapter diagnostic for this test.';
+  replaceAdapter(ctx, {
+    ...ctx.simulated.adapter,
+    listModels: () => Promise.reject(new PlatformError(errorClass, platformMessage)),
+  });
+
+  const key = await creatorKey(ctx);
+  const refused = await createCheckoutGroup(ctx.server, key, 'catalog-failure');
+
+  expectStatus(refused, status);
+  expect(errorCode(refused.body)).toBe(code);
+  expect(JSON.stringify(refused.body)).not.toContain(platformMessage);
+});
+
+test('opening a group requires model_id in the HTTP body', async () => {
+  const ctx = await bootHttpService();
+  const key = await creatorKey(ctx);
+
+  const refused = await createCheckoutGroup(ctx.server, key, 'missing-planner-model', {
+    model_id: undefined,
+  });
+
+  expectStatus(refused, 422);
+  expect(refused.body.error).toMatchObject({
+    code: 'validation_failed',
+    details: { field: 'model_id' },
+  });
+
+  const opened = await createCheckoutGroup(ctx.server, key, 'missing-planner-model');
+
+  expectStatus(opened, 201);
+});
+
+test('member start and replacement reject a missing or non-string model_id', async () => {
+  const ctx = await bootHttpService();
+  const key = await creatorKey(ctx);
+  const created = await createCheckoutGroup(ctx.server, key, 'member-model-group');
+
+  expectStatus(created, 201);
+
+  const root = created.body.root as { id: string };
+  const planner = created.body.session as { id: string };
+  const token = requirePresent(
+    ctx.simulated.secretFor(planner.id),
+    'the planner token should be injected'
+  );
+  const member = { role: 'challenger', task_id: root.id, instructions: 'Review the plan.' };
+  const missing = await sendJson(ctx.server, 'POST', '/v1/sessions', member, {
+    ...bearer(token),
+    'idempotency-key': 'member-model',
+  });
+
+  expectStatus(missing, 422);
+  expect(missing.body.error).toMatchObject({
+    code: 'validation_failed',
+    details: { field: 'model_id' },
+  });
+
+  const challenger = await startMember(ctx, token, 'challenger', root.id, member.instructions);
+  const invalid = await sendJson(
+    ctx.server,
+    'POST',
+    `/v1/sessions/${challenger.id}/replace`,
+    { instructions: 'Continue the review.', model_id: 42 },
+    { ...bearer(token), 'idempotency-key': 'replacement-model' }
+  );
+
+  expectStatus(invalid, 422);
+  expect(invalid.body.error).toMatchObject({
+    code: 'validation_failed',
+    details: { field: 'model_id' },
+  });
+});
 
 test('a bootstrap key cannot mint another bootstrap key', async () => {
   const ctx = await bootHttpService();
@@ -133,7 +245,7 @@ async function startMember(
     ctx.server,
     'POST',
     '/v1/sessions',
-    { role, task_id: taskId, instructions },
+    { role, task_id: taskId, instructions, model_id: testModelId },
     { ...bearer(token), 'idempotency-key': `${role}-${taskId}` }
   );
 
@@ -369,6 +481,7 @@ async function resumeAndRecord(
       role: 'reviewer',
       task_id: task.id,
       instructions: 'The platform does not answer.',
+      model_id: testModelId,
     },
     { ...bearer(implementerToken), 'idempotency-key': 'pending-start' }
   );
@@ -409,6 +522,7 @@ async function showCapReached(
       role: 'implementer',
       task_id: (other.body.task as { id: string }).id,
       instructions: 'There is no place left.',
+      model_id: testModelId,
     },
     { ...bearer(token), 'idempotency-key': 'capped' }
   );
@@ -540,7 +654,12 @@ test('the session routes return the named error codes', async () => {
     ctx.server,
     'POST',
     '/v1/sessions',
-    { role: 'implementer', task_id: task.id, instructions: 'A challenger cannot start this.' },
+    {
+      role: 'implementer',
+      task_id: task.id,
+      instructions: 'A challenger cannot start this.',
+      model_id: testModelId,
+    },
     { ...bearer(challengerToken), 'idempotency-key': 'denied' }
   );
 
@@ -559,7 +678,12 @@ test('the session routes return the named error codes', async () => {
     ctx.server,
     'POST',
     '/v1/sessions',
-    { role: 'implementer', task_id: task.id, instructions: 'A released planner cannot start.' },
+    {
+      role: 'implementer',
+      task_id: task.id,
+      instructions: 'A released planner cannot start.',
+      model_id: testModelId,
+    },
     { ...bearer(token), 'idempotency-key': 'inactive' }
   );
 
@@ -1056,6 +1180,7 @@ test('an ending member cannot write or start until the stop finishes', async () 
       role: 'challenger',
       task_id: root.id,
       instructions: 'Read the plan.',
+      model_id: testModelId,
     },
     { ...bearer(token), 'idempotency-key': 'ending-start' }
   );

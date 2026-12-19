@@ -30,17 +30,25 @@ export async function bootService(options?: BootOptions) {
   return { db, deps, platforms, connectionId, simulated };
 }
 
-/** Boot the service, open the installation, and save the connection row. */
-export async function bootWithConnection(options?: BootOptions) {
-  const service = await bootService(options);
-
-  await openInstallation(service.deps);
+/** Save the booted connection. A catalog row refers to this connection. */
+export async function saveBootConnection(service: {
+  deps: Service['deps'];
+  connectionId: Service['connectionId'];
+}): Promise<void> {
   await service.deps.store.saveConnection({
     workspaceId: defaultWorkspaceId,
     id: service.connectionId,
     adapter: simulatedAdapterName,
     createdAt: formatTime(service.deps.clock.now()),
   });
+}
+
+/** Boot the service, open the installation, and save the connection row. */
+export async function bootWithConnection(options?: BootOptions) {
+  const service = await bootService(options);
+
+  await openInstallation(service.deps);
+  await saveBootConnection(service);
 
   return service;
 }
@@ -49,6 +57,9 @@ export async function bootWithConnection(options?: BootOptions) {
 export async function bootHttpService(options?: BootOptions) {
   const service = await bootService(options);
   const installation = await openInstallation(service.deps);
+
+  await saveBootConnection(service);
+
   const server = await startHttp({
     deps: service.deps,
     platforms: service.platforms,

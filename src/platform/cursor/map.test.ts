@@ -61,14 +61,16 @@ test('usage is the sum of input, output, and cache tokens', () => {
   ).toBe(4);
 });
 
-test('a start body sends the agent id and does not send a session secret', () => {
+test('a start body sends the agent id and the caller model id, and does not send a session secret', () => {
   const body = createBody(startInput());
   const encoded = JSON.stringify(body);
 
   expect(body.agentId).toBe(agentIdFor('ses_planner'));
+  expect(body.model).toEqual({ id: 'composer-2' });
   expect(body).not.toHaveProperty('envVars');
   expect(encoded).not.toContain('secret-value');
   expect(encoded).not.toContain('on-behalf');
+  expect(encoded).not.toContain('other-tier');
 });
 
 function startInput(): StartSessionInput {
@@ -76,8 +78,9 @@ function startInput(): StartSessionInput {
     prompt: 'Plan the work. Enrollment code enr_once.',
     title: 'Checkout - Planner 1',
     idempotencyKey: 'ses_planner',
+    modelId: 'composer-2',
     settings: {
-      model_tier: 'composer-2',
+      model_tier: 'other-tier',
       repositories: ['https://github.com/example/repo'],
       platform_settings: {},
       role_tiers: {},

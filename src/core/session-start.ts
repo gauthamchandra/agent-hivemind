@@ -6,7 +6,7 @@ import { reclaimCompensatedStart, stopCompensatedPlatform } from '@/core/session
 import { finishPlatformEnd, settleEndedPlatform } from '@/core/session-end.ts';
 import { outcomeFrom, owesCleanup, storedOutcome } from '@/core/session-outcome.ts';
 import { findOnPlatform } from '@/core/session-platform.ts';
-import { reserveStart } from '@/core/session-reserve.ts';
+import { prepareStart } from '@/core/session-reserve.ts';
 import {
   enrollmentTtlMs,
   type StartInput,
@@ -28,7 +28,7 @@ export async function startSession(
   platforms: Platforms,
   input: StartInput
 ): Promise<StartOutcome> {
-  const reserved = await deps.store.transact(tx => reserveStart(deps, platforms, tx, input));
+  const reserved = await prepareStart(deps, platforms, input);
 
   if (reserved.replay) {
     return storedOutcome(deps, await recoverPendingStart(deps, platforms, reserved.session));

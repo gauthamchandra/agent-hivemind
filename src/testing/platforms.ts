@@ -2,6 +2,7 @@ import { HivemindError } from '@/domain/errors.ts';
 import type { ConnectionId } from '@/domain/ids.ts';
 import type { createSimulatedPlatform } from '@/platform/simulated/adapter.ts';
 import type { PlatformAdapter, Platforms } from '@/ports/platform.ts';
+import { testModelId } from '@/testing/fixtures.ts';
 
 export type SimulatedPlatform = ReturnType<typeof createSimulatedPlatform>;
 
@@ -14,24 +15,42 @@ type PlatformTestContext = {
   simulated: SimulatedPlatform;
 };
 
+/** Copy an adapter so it lists these model ids. The simulated adapter itself still lists none. */
+export function listModelsAs(
+  adapter: PlatformAdapter,
+  modelIds: readonly string[]
+): PlatformAdapter {
+  return {
+    ...adapter,
+    listModels: () => Promise.resolve(modelIds),
+  };
+}
+
 /**
  * Serve one connection from the simulated platform and refuse every other connection.
  *
  * <p>Pass an adapter to serve a wrapped version of {@code simulated.adapter}, for example one
- * that holds a call open or fails it on purpose.
+ * that holds a call open or fails it on purpose. An adapter that still uses the simulated
+ * {@code listModels} lists {@code testModelId}, so a start has an id to name. An adapter that
+ * replaces {@code listModels} keeps that function.
  */
 export function createTestPlatforms(
   connectionId: ConnectionId,
   simulated: SimulatedPlatform,
   adapter: PlatformAdapter = simulated.adapter
 ): Platforms {
+  const serving =
+    adapter.listModels === simulated.adapter.listModels
+      ? listModelsAs(adapter, [testModelId])
+      : adapter;
+
   return {
     require(id) {
       if (id !== connectionId) {
         throw new HivemindError('not_found', 'No connection with that identifier exists.');
       }
 
-      return { adapter, connection: simulated.connection() };
+      return { adapter: serving, connection: simulated.connection() };
     },
   };
 }

@@ -5,6 +5,7 @@ import { runHivemind } from '@/cli/main.ts';
 import { requirePresent } from '@/testing/assertions.ts';
 import { bootHttpService } from '@/testing/boot.ts';
 import { createTemporaryDirectory } from '@/testing/files.ts';
+import { testModelId } from '@/testing/fixtures.ts';
 import { bootstrapCreatorKey, createCheckoutGroup, expectStatus } from '@/testing/http.ts';
 import { enrollmentCodeIn, promptMentioning } from '@/testing/platforms.ts';
 
@@ -203,6 +204,8 @@ test('member start adds a challenger', async () => {
         root.id,
         '--instructions',
         'Read the plan.',
+        '--model',
+        testModelId,
       ],
     })
   ).toBe(0);
@@ -215,6 +218,40 @@ test('member start adds a challenger', async () => {
 
   expect(members.sessions.map(session => session.role).sort()).toEqual(['challenger', 'planner']);
 });
+test('member replace sends the selected model id to the replacement route', async () => {
+  const requests: { url: string; method: string | undefined; body: unknown }[] = [];
+  const code = await runHivemind({
+    args: [
+      'member',
+      'replace',
+      '--session',
+      'ses_original',
+      '--instructions',
+      'Continue the work.',
+      '--model',
+      'vendor/replacement-model',
+    ],
+    env: { HIVEMIND_URL: 'http://127.0.0.1:9', HIVEMIND_TOKEN: 'ses_token' },
+    stdout: () => {},
+    stderr: () => {},
+    fetch: (async (url: string, init?: { method?: string; body?: string }) => {
+      requests.push({ url, method: init?.method, body: JSON.parse(init?.body ?? 'null') });
+
+      return Response.json({}, { status: 201 });
+    }) as unknown as typeof fetch,
+    sleep: async () => {},
+  });
+
+  expect(code).toBe(0);
+  expect(requests).toEqual([
+    {
+      url: 'http://127.0.0.1:9/v1/sessions/ses_original/replace',
+      method: 'POST',
+      body: { instructions: 'Continue the work.', model_id: 'vendor/replacement-model' },
+    },
+  ]);
+});
+
 test('release and resume talk to the service', async () => {
   const cli = await enrolledCli();
 
@@ -303,6 +340,8 @@ test('a later member start gets a new idempotency key', async () => {
       'tsk_one',
       '--instructions',
       'Read the plan.',
+      '--model',
+      testModelId,
     ],
     env: { HIVEMIND_URL: 'http://127.0.0.1:9', HIVEMIND_TOKEN: 'ses_secret_token' },
     stdout: () => {},
@@ -789,6 +828,8 @@ test('a pending member start exits with the start_pending code', async () => {
       'tsk',
       '--instructions',
       'Write it.',
+      '--model',
+      'model-1',
     ],
     env: { HIVEMIND_URL: 'http://127.0.0.1:9', HIVEMIND_TOKEN: 'ses_token' },
     stdout: line => {

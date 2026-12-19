@@ -1,10 +1,17 @@
 import { randomUUID } from 'node:crypto';
 import { noteActivity } from '@/core/session-activity.ts';
 import { HivemindError } from '@/domain/errors.ts';
+import { PlatformError } from '@/domain/platform.ts';
 import { memberRoutes } from '@/http/member-routes.ts';
 import { sessionMessageRoute } from '@/http/message-routes.ts';
 import { openRoute } from '@/http/open-routes.ts';
-import { fail, type HttpOptions, maxBody, parseJson } from '@/http/respond.ts';
+import {
+  fail,
+  type HttpOptions,
+  maxBody,
+  parseJson,
+  reportedPlatformError,
+} from '@/http/respond.ts';
 import { selfRoute } from '@/http/self-routes.ts';
 import { requireSession } from '@/http/session-auth.ts';
 import { taskCollection, taskEvents, taskHistory } from '@/http/task-routes.ts';
@@ -54,6 +61,7 @@ async function handle(options: HttpOptions, request: Request): Promise<Response>
     return response;
   } catch (error) {
     if (error instanceof HivemindError) return fail(error, requestId);
+    if (error instanceof PlatformError) return fail(reportedPlatformError(error), requestId);
 
     return fail(
       new HivemindError('unavailable', 'The service could not complete the request.'),

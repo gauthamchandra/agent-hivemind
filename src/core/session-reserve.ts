@@ -1,5 +1,6 @@
 import { appendEvent } from '@/core/append-event.ts';
 import type { ServiceDeps } from '@/core/deps.ts';
+import { loadModelCatalog } from '@/core/model-catalog.ts';
 import { composePrompt } from '@/core/prompt.ts';
 import { requireBoundedText } from '@/core/record-checks.ts';
 import { occupancyFor } from '@/core/session-caps.ts';
@@ -25,6 +26,44 @@ import { enrollmentCodeSecret, sessionTokenSecret, sha256Hex } from '@/domain/se
 import { formatTime, parseTime } from '@/domain/time.ts';
 import type { Platforms, StartSessionInput } from '@/ports/platform.ts';
 import type { UnitOfWork } from '@/ports/storage.ts';
+
+/**
+ * Admit the caller, then require a model id the connection's catalog lists, then reserve.
+ *
+ * <p>The catalog load sits outside the reserve transaction. A repeated request skips the
+ * load and returns the session the first request reserved. Group model tiers are not read.
+ */
+export async function prepareStart(
+  deps: ServiceDeps,
+  platforms: Platforms,
+  input: StartInput
+): Promise<Reserved> {
+  const admitted = await deps.store.transact(async tx => {
+    const locked = await lockStart(tx, input, callerOf(input));
+
+    if (locked.replay) return { replay: true as const, session: locked.session };
+
+    await requireStarter(tx, input, locked.group, locked.task, locked.root);
+
+    return { replay: false as const, connectionId: locked.group.connection_id };
+  });
+
+  if (admitted.replay) return admitted;
+
+  const modelIds = await loadModelCatalog(deps, platforms, admitted.connectionId);
+
+  refuseUnlistedModel(modelIds, input.modelId);
+
+  return deps.store.transact(tx => reserveStart(deps, platforms, tx, input));
+}
+
+function refuseUnlistedModel(modelIds: readonly string[], modelId: string): void {
+  if (modelIds.includes(modelId)) return;
+
+  throw new HivemindError('validation_failed', 'The model id is not one this connection offers.', {
+    field: 'model_id',
+  });
+}
 
 export async function reserveStart(
   deps: ServiceDeps,
@@ -242,6 +281,7 @@ function startingPlatformInput(
     }),
     title: session.title,
     idempotencyKey: session.id,
+    modelId: input.modelId,
     settings: group.session_settings,
     secret: token === null ? null : { name: 'HIVEMIND_TOKEN', value: token },
     onBehalfOf: null,

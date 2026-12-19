@@ -19,8 +19,8 @@ import { credentialMarker, mailLogLimit, senderLimit } from '@/domain/message.ts
 import type { SessionRecord } from '@/domain/model.ts';
 import type { UnitOfWork } from '@/ports/storage.ts';
 import { requirePresent } from '@/testing/assertions.ts';
-import { bootHttpService, bootService, type Service } from '@/testing/boot.ts';
-import { checkoutGroup, note } from '@/testing/fixtures.ts';
+import { bootHttpService, bootService, type Service, saveBootConnection } from '@/testing/boot.ts';
+import { checkoutGroup, note, testModelId } from '@/testing/fixtures.ts';
 import { bearer, expectStatus, sendJson } from '@/testing/http.ts';
 import { replaceAdapter } from '@/testing/platforms.ts';
 
@@ -57,6 +57,9 @@ async function assemble<T extends Service>(ctx: T, secret: string) {
     role: 'creator',
     expiresAt: null,
   });
+  const stored = await ctx.deps.store.connection(defaultWorkspaceId);
+
+  if (stored === null) await saveBootConnection(ctx);
 
   const opened = await openGroup(ctx.deps, ctx.platforms, {
     workspaceId: defaultWorkspaceId,
@@ -108,6 +111,7 @@ async function assemble<T extends Service>(ctx: T, secret: string) {
     actor: { kind: 'session', sessionId: opened.session.id },
     idempotencyKey: 'start-implementer',
     bodyHash: 'start-implementer',
+    modelId: testModelId,
     replacementOf: null,
   });
 
@@ -535,6 +539,7 @@ test('a broadcast stores nothing when any member cannot receive', async () => {
     actor: { kind: 'session', sessionId: ctx.planner.id },
     idempotencyKey: 'start-challenger',
     bodyHash: 'start-challenger',
+    modelId: testModelId,
     replacementOf: null,
   });
 
@@ -756,6 +761,7 @@ test('an unanswered inbox keeps a broadcast question until that reader answers',
     actor: { kind: 'session', sessionId: ctx.planner.id },
     idempotencyKey: 'start-reader',
     bodyHash: 'start-reader',
+    modelId: testModelId,
     replacementOf: null,
   });
 

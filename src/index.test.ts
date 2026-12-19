@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { startRecordedCursor } from '@/platform/cursor/recorded-server.ts';
 import { requirePresent } from '@/testing/assertions.ts';
 import { testResponseKey } from '@/testing/deps.ts';
 import { createTemporaryDirectory } from '@/testing/files.ts';
@@ -49,32 +50,40 @@ test(
 
 test('a restarted process keeps the connection that existing groups use', async () => {
   const directory = await createTemporaryDirectory();
+  const recorded = startRecordedCursor({ credential: 'cursor-test-key', logs: [] });
+  runAfterTest(() => recorded.stop());
   const first = await startHivemindAfterTest({
     port: 0,
     dataDir: directory,
     responseKey: testResponseKey,
+    cursorApiKey: 'cursor-test-key',
+    cursorBaseUrl: recorded.url,
   });
   const creatorKey = await bootstrapCreatorKey(
     first,
     requirePresent(first.bootstrapSecret, 'the first start should print a bootstrap key')
   );
-  const created = await createCheckoutGroup(first, creatorKey, 'restart-group');
-  const createdBody = created.body as { group: { id: string; connection_id: string } };
+  const created = await createCheckoutGroup(first, creatorKey, 'restart-group', {
+    model_id: 'composer-2',
+  });
+  const createdBody = created.body as { group: { connection_id: string } };
 
   expectStatus(created, 201);
-
   await first.stop();
 
   const second = await startHivemindAfterTest({
     port: 0,
     dataDir: directory,
     responseKey: testResponseKey,
+    cursorApiKey: 'cursor-test-key',
+    cursorBaseUrl: recorded.url,
   });
   const again = await createCheckoutGroup(second, creatorKey, 'restart-group-2', {
     name: 'Payments',
     goal: 'Record the second group after a restart.',
     budget: '80',
     instructions: 'Plan the payments work.',
+    model_id: 'composer-2',
   });
   const againBody = again.body as { group: { connection_id: string } };
 
@@ -141,7 +150,6 @@ test('a simulated connection stays simulated when a key is added later', async (
     requirePresent(first.bootstrapSecret, 'the first start should print a bootstrap key')
   );
 
-  expectStatus(await createCheckoutGroup(first, creatorKey, 'stay-simulated'), 201);
   await first.stop();
 
   const second = await startHivemindAfterTest({
@@ -150,6 +158,8 @@ test('a simulated connection stays simulated when a key is added later', async (
     responseKey: testResponseKey,
     cursorApiKey: 'cursor-test-key',
   });
+  const opened = await createCheckoutGroup(second, creatorKey, 'stay-simulated');
 
-  expectStatus(await createCheckoutGroup(second, creatorKey, 'stay-simulated-2'), 201);
+  expectStatus(opened, 422);
+  expect((opened.body.error as { code?: string }).code).toBe('validation_failed');
 });
