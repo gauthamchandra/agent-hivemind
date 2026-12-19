@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { call, hivemindHome } from '@/cli/call.ts';
+import { listModels } from '@/cli/hivemind-client.ts';
 import { describe, flag, type Io, optional, type Parsed, print, readField } from '@/cli/io.ts';
 
 export async function enrollCommand(io: Io, parsed: Parsed): Promise<number | null> {
@@ -46,6 +47,18 @@ export async function whoamiCommand(io: Io, parsed: Parsed): Promise<number | nu
 
     return print(io, body, parsed.json, describe(body, 'whoami'));
   }
+  return null;
+}
+
+export async function modelsCommand(io: Io, parsed: Parsed): Promise<number | null> {
+  const [group] = parsed.positionals;
+
+  if (group === 'models') {
+    const body = await listModels(io);
+
+    return print(io, body, parsed.json, describe(body, 'models'));
+  }
+
   return null;
 }
 
