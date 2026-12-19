@@ -251,8 +251,11 @@ curl -s -X POST $BASE/v1/bootstrap/keys \
   -H "authorization: Bearer $BOOT" -H 'content-type: application/json' \
   -d '{"name": "local", "role": "creator"}'
 
-# 3. Open a group with that key. Name a model id the connection's adapter lists.
+# 3. List the model ids this connection offers. A creator, administrator, or reader key works.
 KEY=opk_...                       # the secret from step 2
+curl -s $BASE/v1/models -H "authorization: Bearer $KEY"
+
+# 4. Open a group with that key. Name a model id the connection's adapter lists.
 curl -s -X POST $BASE/v1/groups \
   -H "authorization: Bearer $KEY" -H 'content-type: application/json' \
   -H 'idempotency-key: demo-1' \
@@ -261,18 +264,19 @@ curl -s -X POST $BASE/v1/groups \
        "model_id": "composer-2"}'
 ```
 
-`model_id` has to be one id in the catalog that start loads. The simulated adapter
+`GET /v1/models` returns `{ "model_ids": ["…"] }`. An empty list is a valid catalog.
+`model_id` has to be one id in that list. The simulated adapter
 lists no ids, so this curl against a simulated connection is refused and the group is closed.
 A connection whose adapter lists models accepts an id from that list. The reply is then a
 `201` with the group, its root task in `planned`, and the planner session, `live`. Send step
-3 again with the same key and you get the same group. Change the body and keep the key and
+4 again with the same key and you get the same group. Change the body and keep the key and
 you get `409 idempotency_conflict`.
 
 That is as far as a person can drive it today. A simulated connection lists no model ids, so
 the curl above cannot start a planner. A connection whose adapter lists models can start one.
 The simulated platform still runs no agent, so a planner on that connection never reports
-back, and every other route needs a session token. To watch a whole group go from `planned`
-to `done` over HTTP, run the scripted test:
+back. After a group is open, a session token is what the other agent routes need. To watch a
+whole group go from `planned` to `done` over HTTP, run the scripted test:
 
 ```bash
 bun test src/http/server.test.ts -t "scripted group reaches done"
@@ -347,8 +351,9 @@ person's id. The program that receives the ask is not in this repository.
 
 ## Client
 
-`bun run hivemind` is the client for the HTTP API. Its commands are `enroll`, `whoami`, `task`,
-`member`, `release`, and `resume`.
+`bun run hivemind` is the client for the HTTP API. Its commands are `enroll`, `whoami`, `models`,
+`task`, `member`, `release`, and `resume`. A session lists ids with `hivemind models` before it
+names `model_id` on a start.
 
 | Variable         | What it does                                                             |
 | ---------------- | ------------------------------------------------------------------------ |

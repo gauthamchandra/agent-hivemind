@@ -109,9 +109,19 @@ test('whoami json reports the planner', async () => {
 
   expect(await runHivemind({ ...cli.io, args: ['whoami', '--json'] })).toBe(0);
 
-  const who = JSON.parse(cli.out.join('\n')) as { role: string };
+  const who = JSON.parse(cli.out.join('\n')) as { role: string; model_ids?: unknown };
 
   expect(who.role).toBe('planner');
+  expect(who).not.toHaveProperty('model_ids');
+});
+test('models json lists the connection catalog', async () => {
+  const cli = await enrolledCli();
+
+  expect(await runHivemind({ ...cli.io, args: ['models', '--json'] })).toBe(0);
+
+  const listed = JSON.parse(cli.out.join('\n')) as { model_ids: string[] };
+
+  expect(listed).toEqual({ model_ids: [testModelId] });
 });
 test('task list includes the root', async () => {
   const cli = await enrolledCli();
