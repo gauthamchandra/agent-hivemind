@@ -188,9 +188,10 @@ stores that list in `model_catalog` with the time it stored the list. A load ret
 list while that time is not more than 12 hours before the service clock. When no row is stored,
 or the stored time is older than 12 hours, the service asks `listModels` on the adapter the
 connection row selected and replaces the row. A model the platform adds during those 12 hours is
-absent until the next load that fetches. Session start is the caller that loads the catalog. It
-refuses a model id that is not in the list that load returns. The group's model tier and role
-tiers do not supply the id a start must name.
+absent until the next load that fetches. Session start and `GET /v1/models` are the callers
+that load the catalog. Start refuses a model id that is not in the list that load returns. The
+catalog read returns that list. The group's model tier and role tiers do not supply the id a
+start must name.
 See
 [ADR 0015](adr/0015-the-next-read-fetches-the-model-catalog-when-its-stored-row-is-missing-or-stale.md).
 
@@ -217,16 +218,18 @@ connection. See [ADR 0012](adr/0012-the-connection-row-picks-the-platform-adapte
 
 There are three credentials.
 
-| Credential      | Looks like | Stored as                    | Used for                           |
-| --------------- | ---------- | ---------------------------- | ---------------------------------- |
-| Operator key    | `opk_…`    | SHA-256 hash, with a role    | Bootstrapping, and opening a group |
-| Session token   | `ses_…`    | SHA-256 hash on the session  | Everything an agent does           |
-| Enrollment code | `enr_…`    | SHA-256 hash, 15 minute life | Trading for a session token, once  |
+| Credential      | Looks like | Stored as                    | Used for                                              |
+| --------------- | ---------- | ---------------------------- | ----------------------------------------------------- |
+| Operator key    | `opk_…`    | SHA-256 hash, with a role    | Bootstrapping, opening a group, and listing model ids |
+| Session token   | `ses_…`    | SHA-256 hash on the session  | Everything an agent does                              |
+| Enrollment code | `enr_…`    | SHA-256 hash, 15 minute life | Trading for a session token, once                     |
 
 The first start on an empty database creates the default workspace and a **bootstrap key**,
 prints it once, and lets it live for 24 hours. The bootstrap key creates the first
 administrator, then operator keys with the role `reader`, `creator` or `administrator`. Only
-`creator` and `administrator` keys can open a group. A `reader` key can do nothing today.
+`creator` and `administrator` keys can open a group. A `reader`, `creator`, or `administrator`
+key can list the connection's model ids. A session token can list the ids for that session's
+group connection.
 
 **How a session gets its token.** The prompt never carries a token. What happens next depends
 on the platform's `secret_injection` capability:
