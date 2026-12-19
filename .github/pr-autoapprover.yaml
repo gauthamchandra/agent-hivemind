@@ -1,0 +1,16 @@
+reviewers:
+  eligible:
+    - app_id: 5794129
+      login: mira-code-review-gc[bot]
+      completion:
+        kind: check_run
+        name: Mira
+        conclusions: [success]
+        title: Code Review Complete
+    - app_id: 1210556
+      login: cursor[bot]
+      completion:
+        kind: check_run
+        name: Cursor Bugbot
+        conclusions: [success, neutral, failure]
+        title: Bugbot Review
