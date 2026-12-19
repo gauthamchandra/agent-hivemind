@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { noteActivity } from '@/core/session-activity.ts';
 import { HivemindError } from '@/domain/errors.ts';
 import { PlatformError } from '@/domain/platform.ts';
+import { catalogRoute } from '@/http/catalog-routes.ts';
 import { memberRoutes } from '@/http/member-routes.ts';
 import { sessionMessageRoute } from '@/http/message-routes.ts';
 import { openRoute } from '@/http/open-routes.ts';
@@ -80,6 +81,10 @@ async function route(
   const opened = await openRoute(options, request, path, body, raw);
 
   if (opened) return opened;
+
+  const catalog = await catalogRoute(options, request, path);
+
+  if (catalog) return catalog;
 
   return sessionRoutes(options, request, path, body, raw);
 }

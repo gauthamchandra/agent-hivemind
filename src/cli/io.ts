@@ -77,6 +77,10 @@ export function describe(body: Record<string, unknown>, fallback: string): strin
       .join('\n');
   }
 
+  if (Array.isArray(body.model_ids)) {
+    return body.model_ids.map(id => text(id)).join('\n');
+  }
+
   return fallback;
 }
 

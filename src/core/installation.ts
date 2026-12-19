@@ -173,6 +173,26 @@ export async function requireOperatorKey(
   deps: ServiceDeps,
   secret: string
 ): Promise<OperatorKeyRecord & { person_id: string }> {
+  return requirePersonKey(deps, secret, role => role === 'creator' || role === 'administrator');
+}
+
+/** An operator key that can list model ids, including a reader key. */
+export async function requireCatalogKey(
+  deps: ServiceDeps,
+  secret: string
+): Promise<OperatorKeyRecord & { person_id: string }> {
+  return requirePersonKey(
+    deps,
+    secret,
+    role => role === 'reader' || role === 'creator' || role === 'administrator'
+  );
+}
+
+async function requirePersonKey(
+  deps: ServiceDeps,
+  secret: string,
+  allowed: (role: string) => boolean
+): Promise<OperatorKeyRecord & { person_id: string }> {
   if (!secret.startsWith('opk_')) {
     throw new HivemindError('unauthenticated', 'The operator key is not valid.');
   }
@@ -186,7 +206,7 @@ export async function requireOperatorKey(
     personId === null ||
     record.revoked_at !== null ||
     (record.expires_at !== null && now >= parseTime(record.expires_at).getTime()) ||
-    (record.role !== 'creator' && record.role !== 'administrator')
+    !allowed(record.role)
   ) {
     throw new HivemindError('unauthenticated', 'The operator key is not valid.');
   }

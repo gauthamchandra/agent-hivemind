@@ -1,6 +1,7 @@
 import {
   enrollCommand,
   memberCommand,
+  modelsCommand,
   releaseCommand,
   taskCommand,
   whoamiCommand,
@@ -33,6 +34,10 @@ export async function runHivemind(io: Io): Promise<number> {
     const who = await whoamiCommand(io, parsed);
 
     if (who !== null) return who;
+
+    const models = await modelsCommand(io, parsed);
+
+    if (models !== null) return models;
 
     const task = await taskCommand(io, parsed);
 
@@ -69,7 +74,7 @@ export async function runHivemind(io: Io): Promise<number> {
     return 11;
   }
   io.stderr(
-    'Run hivemind enroll, whoami, task, member, release, resume, send, ask, answer, relay, inbox, or escalate.'
+    'Run hivemind enroll, whoami, models, task, member, release, resume, send, ask, answer, relay, inbox, or escalate.'
   );
 
   return 12;
