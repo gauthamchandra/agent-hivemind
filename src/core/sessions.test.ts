@@ -488,6 +488,101 @@ test('a start refuses every model id when the adapter lists none', async () => {
     code: 'validation_failed',
     details: { field: 'model_id' },
   });
+
+  const groups = await ctx.db.query<{ status: string }>('SELECT status FROM groups');
+
+  expect(groups.rows.map(row => row.status)).toEqual(['closed']);
+});
+
+test('a failed overlapping open does not close a group whose planner just started', async () => {
+  const ctx = await boot();
+  let releaseClose: () => void = () => {};
+  const closeHeld = new Promise<void>(resolve => {
+    releaseClose = resolve;
+  });
+  let sawEmpty: () => void = () => {};
+  const emptySeen = new Promise<void>(resolve => {
+    sawEmpty = resolve;
+  });
+  const readSessions = ctx.deps.store.sessions.bind(ctx.deps.store);
+  const readGroup = ctx.deps.store.group.bind(ctx.deps.store);
+  let pauseClose = false;
+  let paused = false;
+
+  ctx.deps.store.group = async (workspaceId, groupId) => {
+    const group = await readGroup(workspaceId, groupId);
+
+    if (pauseClose && !paused) {
+      paused = true;
+      sawEmpty();
+      await closeHeld;
+    }
+
+    return group;
+  };
+
+  let fetches = 0;
+  let secondFetchStarted: () => void = () => {};
+  const secondStarted = new Promise<void>(resolve => {
+    secondFetchStarted = resolve;
+  });
+  const platforms = createTestPlatforms(ctx.connectionId, ctx.simulated, {
+    ...ctx.simulated.adapter,
+    async listModels() {
+      fetches += 1;
+
+      if (fetches === 1) {
+        await secondStarted;
+        pauseClose = true;
+
+        return [];
+      }
+
+      secondFetchStarted();
+      await emptySeen;
+
+      return [testModelId];
+    },
+  });
+  const input = {
+    workspaceId: defaultWorkspaceId,
+    personId: ctx.admin.id,
+    ...checkoutGroup,
+    connectionId: ctx.connectionId,
+    verificationMode: 'before_merge' as const,
+    notes: [],
+    idempotencyKey: 'overlap-open',
+    bodyHash: 'overlap-open',
+  };
+  const first = openGroup(ctx.deps, platforms, input).then(
+    value => ({ ok: true as const, value }),
+    (error: unknown) => ({ ok: false as const, error })
+  );
+  const second = openGroup(ctx.deps, platforms, input).then(
+    value => ({ ok: true as const, value }),
+    (error: unknown) => ({ ok: false as const, error })
+  );
+
+  await emptySeen;
+  releaseClose();
+
+  const secondResult = await second;
+  const firstResult = await first;
+
+  expect(firstResult.ok).toBe(false);
+  if (firstResult.ok) throw new Error('the refused open should fail');
+  expect(firstResult.error).toMatchObject({ code: 'validation_failed' });
+  expect(secondResult.ok).toBe(true);
+  if (!secondResult.ok) throw new Error('the listed open should start the planner');
+  expect(secondResult.value.outcome).toBe('live');
+
+  const group = await ctx.deps.store.group(defaultWorkspaceId, secondResult.value.group.id);
+  const sessions = await readSessions(defaultWorkspaceId, secondResult.value.group.id);
+
+  expect(group?.status).toBe('open');
+  expect(sessions.some(session => session.role === 'planner' && session.life === 'live')).toBe(
+    true
+  );
 });
 
 test('two overlapping starts take one place', async () => {

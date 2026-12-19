@@ -128,14 +128,18 @@ async function startPlanner(
   } catch (error) {
     if (error instanceof PlatformError) throw error;
 
-    await closeGroupWithoutPlanner(deps, input, group);
+    const closed = await closeGroupWithoutPlanner(deps, input, group);
 
     const named =
       error instanceof HivemindError
-        ? new HivemindError(error.code, `${error.message} Group ${group.id} was closed.`, {
-            ...error.details,
-            group_id: group.id,
-          })
+        ? new HivemindError(
+            error.code,
+            closed ? `${error.message} Group ${group.id} was closed.` : error.message,
+            {
+              ...error.details,
+              group_id: group.id,
+            }
+          )
         : error;
 
     await rememberOpenFailure(deps, input, group.id, named);
@@ -186,13 +190,7 @@ async function closeGroupWithoutPlanner(
   deps: ServiceDeps,
   input: { workspaceId: WorkspaceId; personId: PersonId },
   group: Group
-): Promise<void> {
-  const sessions = await deps.store.sessions(input.workspaceId, group.id);
-
-  if (sessions.some(session => session.role === 'planner' && session.life !== 'start_failed')) {
-    return;
-  }
-
+): Promise<boolean> {
   const current = await deps.store.group(input.workspaceId, group.id);
   const tasks = await deps.store.tasks(input.workspaceId, group.id);
   const liveRoot = tasks.find(task => task.parent_id === null);
@@ -203,10 +201,10 @@ async function closeGroupWithoutPlanner(
     liveRoot === undefined ||
     isClosedState(liveRoot.state)
   ) {
-    return;
+    return false;
   }
 
-  await reportTransition(deps, {
+  const closed = await reportTransition(deps, {
     workspaceId: input.workspaceId,
     groupId: group.id,
     taskId: liveRoot.id,
@@ -216,7 +214,10 @@ async function closeGroupWithoutPlanner(
     note: 'The planner did not start.',
     evidence: [],
     nextVerificationMode: null,
+    unlessPlannerStarted: true,
   });
+
+  return closed.group.status !== 'open';
 }
 
 const openFailureRoute = 'group.open.failure';
