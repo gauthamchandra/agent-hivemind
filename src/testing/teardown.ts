@@ -4,7 +4,7 @@ const pendingTeardowns: (() => unknown)[] = [];
  * Register work to run after the current test, whether the test passed or failed.
  *
  * <p>Teardowns run in reverse order of registration, so a server registered after its database
- * stops before that database closes. The test preload runs {@link runPendingTeardowns}.
+ * stops before that database is reset. The test preload runs {@link runPendingTeardowns}.
  */
 export function runAfterTest(teardown: () => unknown): void {
   pendingTeardowns.push(teardown);
