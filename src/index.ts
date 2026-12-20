@@ -17,11 +17,15 @@ import { webhookNotifierFromEnv } from '@/notify/webhook.ts';
 import { adapterNameForNewConnection, platformsFor } from '@/platform/select.ts';
 import { systemClock } from '@/ports/clock.ts';
 import { systemRandom } from '@/ports/random.ts';
+import type { Store } from '@/ports/storage.ts';
 import { closedGroupRetentionFrom } from '@/service-config.ts';
+import { openPostgresStore } from '@/storage/postgres/postgres.ts';
 import { openPgliteStore } from '@/storage/postgres/store.ts';
 
 /**
- * Start hivemind-svc. A directory keeps the PGlite record. `dataDir: null` keeps it in memory.
+ * Start hivemind-svc. A non-blank `DATABASE_URL` in `env` opens that Postgres server.
+ * Otherwise a directory keeps the PGlite record, and `dataDir: null` keeps it in memory.
+ * Tests pass `env` so a run does not read `DATABASE_URL` from the process environment.
  */
 export async function startHivemind(options?: {
   port?: number;
@@ -44,19 +48,50 @@ export async function startHivemind(options?: {
   const env = options?.env ?? process.env;
   const notifier = webhookNotifierFromEnv(env);
   const humanChannel = humanChannelFromEnv(env);
-  const dataDir = options?.dataDir === undefined ? '.hivemind' : options.dataDir;
-  const database = dataDir === null ? new PGlite() : new PGlite(dataDir);
+  const opened = openConfiguredStore(options);
 
   try {
-    return await listen(database, options, notifier, humanChannel, listenHost(env));
+    return await listen(opened, options, notifier, humanChannel, listenHost(env));
   } catch (error) {
-    await database.close();
+    await opened.close();
     throw error;
   }
 }
 
+type OpenedStore = {
+  store: Store;
+  close: () => Promise<void>;
+};
+
+function openConfiguredStore(options?: {
+  dataDir?: string | null;
+  env?: Record<string, string | undefined>;
+}): OpenedStore {
+  const databaseUrl = configuredDatabaseUrl(options?.env);
+
+  if (databaseUrl !== null) {
+    const store = openPostgresStore(databaseUrl);
+
+    return { store, close: () => store.close() };
+  }
+
+  const dataDir = options?.dataDir === undefined ? '.hivemind' : options.dataDir;
+  const database = dataDir === null ? new PGlite() : new PGlite(dataDir);
+
+  return {
+    store: openPgliteStore(database),
+    close: () => database.close(),
+  };
+}
+
+function configuredDatabaseUrl(env: Record<string, string | undefined> | undefined): string | null {
+  const url = env?.DATABASE_URL?.trim() ?? '';
+
+  return url.length === 0 ? null : url;
+}
+
 async function listen(
-  database: PGlite,
+  opened: OpenedStore,
   options:
     | {
         port?: number;
@@ -75,7 +110,7 @@ async function listen(
   bootstrapSecret: string | null;
   stop: () => Promise<void>;
 }> {
-  const store = openPgliteStore(database);
+  const store = opened.store;
   const deps: ServiceDeps = {
     store,
     clock: systemClock,
@@ -150,7 +185,7 @@ async function listen(
       await activeDrain;
       await activeBackgroundJobs;
       server.stop();
-      await database.close();
+      await opened.close();
     },
   };
 }
@@ -211,6 +246,7 @@ if (import.meta.main) {
   const port = process.env.PORT === undefined ? undefined : Number(process.env.PORT);
   const started = await startHivemind({
     ...(port === undefined ? {} : { port }),
+    env: process.env,
     dataDir: process.env.HIVEMIND_DATA ?? '.hivemind',
     closedGroupRetentionMs: closedGroupRetentionFrom({
       args: process.argv.slice(2),

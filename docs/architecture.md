@@ -307,9 +307,11 @@ service checks every report against this table and the transition table anyway.
 
 ## Storage
 
-One default workspace exists, but every row carries a workspace id. Storage is Postgres. By
-default the service starts an in-process Postgres that keeps its files in a data directory
-(`.hivemind`, or `HIVEMIND_DATA`). The same SQL and migrations also run on a Postgres server.
+One default workspace exists, but every row carries a workspace id. Storage is Postgres. When
+`DATABASE_URL` is a non-blank connection string, startup opens that server and applies the
+migrations. When `DATABASE_URL` is unset or blank, the service starts an in-process Postgres
+that keeps its files in a data directory (`.hivemind`, or `HIVEMIND_DATA`). The same SQL and
+migrations run on both. A test run does not read `DATABASE_URL`.
 
 | Table                  | Holds                                                                                     |
 | ---------------------- | ----------------------------------------------------------------------------------------- |
@@ -698,10 +700,8 @@ This list is the gap between what the code models and what a running system can 
 9. **Group context is empty.** Context notes and per-group session settings (model tier,
    repositories) exist in the model. HTTP never sets them, and the prompt does not include
    notes.
-10. **A Postgres server is tested but not wired.** The server driver runs the same SQL and is
-    exercised by one CI job, but startup always uses the in-process Postgres.
-11. **Sign-in is a stub.** The `accounts` table exists, and a person's account id is always
+10. **Sign-in is a stub.** The `accounts` table exists, and a person's account id is always
     null.
-12. **No console and no way to acknowledge an alert.** An alert is a row, and a webhook receives a
+11. **No console and no way to acknowledge an alert.** An alert is a row, and a webhook receives a
     notification for it, but a console view of the alerts and a way to mark one as read are not
     built.
