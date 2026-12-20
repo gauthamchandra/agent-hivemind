@@ -17,8 +17,10 @@ bumps the patch version. A `feat!:` commit or a `BREAKING CHANGE:` footer bumps 
 version. Documentation, chores, refactors, and tests stay out of the changelog.
 
 Merging that pull request is what publishes the release. release-please tags `vX.Y.Z` and
-opens a GitHub Release whose notes are the new changelog section. The tag is the versioned
-artifact a self-hoster checks out.
+opens a GitHub Release whose notes are the new changelog section. The same workflow run then
+builds the repository `Dockerfile` and pushes
+`ghcr.io/gauthamchandra/agent-hivemind:X.Y.Z`. The git tag is the versioned artifact a
+self-hoster checks out. The image tag is that same version, without the `v` prefix.
 
 ```bash
 git fetch origin tag v0.1.0
@@ -26,6 +28,10 @@ git checkout v0.1.0
 ```
 
 `CHANGELOG.md` at that tag is the same text as the GitHub Release.
+
+The first publish creates the GHCR package. GitHub starts that package private. The owner
+sets it public once, the same way Kinglet's package is public, so a host can pull
+`ghcr.io/gauthamchandra/agent-hivemind:X.Y.Z` with no registry secret.
 
 A hosted Fly.io deploy keeps its current configuration and its current trigger. This
 workflow does not call it.
@@ -43,3 +49,5 @@ and no release pull request opens.
 breaking change, so the first release pull request is `chore: release 0.1.0`. Its changelog
 lists those features, including "Hold one lock while pending migrations run". Merging that
 pull request tags `v0.1.0`. A self-hoster checks out `v0.1.0` and reads `CHANGELOG.md`.
+A later release, after this publish job is on `main`, also pushes
+`ghcr.io/gauthamchandra/agent-hivemind` tagged with that release version.

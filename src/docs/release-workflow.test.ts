@@ -8,12 +8,15 @@ async function readRepoFile(path: string): Promise<string> {
   return readFile(`${root}${path}`, 'utf8');
 }
 
-test('a push to main asks the shared releaser app for the release pull request', async () => {
-  const workflow = await readRepoFile('.github/workflows/release.yml');
-  const actionRefs = [...workflow.matchAll(/uses: \S+@(\S+)/g)].flatMap(match => {
+function actionRefs(workflow: string): string[] {
+  return [...workflow.matchAll(/uses: \S+@(\S+)/g)].flatMap(match => {
     const ref = match[1];
     return ref == null ? [] : [ref];
   });
+}
+
+test('a push to main asks the shared releaser app for the release pull request', async () => {
+  const workflow = await readRepoFile('.github/workflows/release.yml');
 
   expect(workflow).toContain('branches: [main]');
   expect(workflow).toContain('secrets.RELEASE_APP_ID');
@@ -21,8 +24,29 @@ test('a push to main asks the shared releaser app for the release pull request',
   expect(workflow).toContain('actions/create-github-app-token@');
   expect(workflow).toContain('googleapis/release-please-action@');
   expect(workflow).toContain(`token: \${{ steps.app-token.outputs.token }}`);
-  expect(actionRefs).toHaveLength(2);
-  expect(actionRefs.every(ref => /^[0-9a-f]{40}$/.test(ref))).toBe(true);
+  expect(actionRefs(workflow).every(ref => /^[0-9a-f]{40}$/.test(ref))).toBe(true);
+  expect(workflow.toLowerCase()).not.toContain('fly');
+});
+
+test('a created release publishes the container image tagged with the release version', async () => {
+  const workflow = await readRepoFile('.github/workflows/release.yml');
+  const releases = await readRepoFile('docs/releases.md');
+
+  expect(workflow).toContain('release_created');
+  expect(workflow).toContain("needs.release-please.outputs.release_created == 'true'");
+  expect(workflow).toContain('packages: write');
+  expect(workflow).toContain('ghcr.io/gauthamchandra/agent-hivemind');
+  expect(workflow).toContain('docker/login-action@');
+  expect(workflow).toContain('docker/build-push-action@');
+  expect(workflow).toContain('secrets.GITHUB_TOKEN');
+  expect(workflow).toContain(`ref: \${{ needs.release-please.outputs.tag_name }}`);
+  expect(workflow).toContain('push: true');
+  expect(workflow).toContain(
+    `tags: ghcr.io/gauthamchandra/agent-hivemind:\${{ needs.release-please.outputs.version }}`
+  );
+  expect(workflow).not.toContain(':latest');
+  expect(releases).toContain('ghcr.io/gauthamchandra/agent-hivemind:X.Y.Z');
+  expect(releases).toContain('without the `v` prefix');
   expect(workflow.toLowerCase()).not.toContain('fly');
 });
 
