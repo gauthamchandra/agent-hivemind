@@ -17,6 +17,7 @@ export type HttpOptions = {
   platforms: Platforms;
   connectionId: ConnectionId;
   port?: number;
+  hostname?: string;
 };
 
 export type KeyCaller = {

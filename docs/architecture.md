@@ -244,8 +244,10 @@ on the platform's `secret_injection` capability:
   different key cannot open it. The code stays used, so the agent cannot enroll again. The
   command saves the token to a file that only its owner can read.
 
-The service listens on loopback only, and the `hivemind` command refuses a URL that is neither
-HTTPS nor loopback.
+The service binds `HOST`. Unset or blank `HOST` keeps loopback (`127.0.0.1`). The container
+image sets `HOST=0.0.0.0` so a host can reach the process
+([ADR 0016](adr/0016-a-hosted-process-runs-in-a-container-on-postgres-and-listens-on-all-interfaces.md)).
+The `hivemind` command refuses a URL that is neither HTTPS nor loopback.
 
 ## Who may do what
 

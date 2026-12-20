@@ -1,0 +1,8 @@
+.git
+.hivemind
+.env
+.env.*
+node_modules
+coverage
+.context/
+.claude/settings.local.json
