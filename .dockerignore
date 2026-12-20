@@ -4,3 +4,5 @@
 .env.*
 node_modules
 coverage
+.context/
+.claude/settings.local.json

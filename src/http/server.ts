@@ -34,11 +34,24 @@ export async function startHttp(options: HttpOptions): Promise<{
 
   return {
     port: server.port ?? 0,
-    url: `http://${hostname}:${server.port}`,
+    url: `http://${advertisedHost(hostname)}:${server.port}`,
     stop() {
       server.stop(true);
     },
   };
+}
+
+function advertisedHost(hostname: string): string {
+  const bare =
+    hostname.startsWith('[') && hostname.endsWith(']')
+      ? hostname.substring(1, hostname.length - 1)
+      : hostname;
+
+  if (bare === '0.0.0.0') return '127.0.0.1';
+  if (bare === '::') return '[::1]';
+  if (bare.includes(':')) return `[${bare}]`;
+
+  return bare;
 }
 
 async function handle(options: HttpOptions, request: Request): Promise<Response> {

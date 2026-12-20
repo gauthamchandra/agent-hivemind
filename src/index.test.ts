@@ -49,6 +49,9 @@ test(
   { timeout: 20_000 }
 );
 
+const nonLoopbackIpv4 = findNonLoopbackIpv4();
+const ipv6Loopback = findIpv6Loopback();
+
 test('the default bind is loopback', async () => {
   const started = await startHivemindAfterTest({
     port: 0,
@@ -57,11 +60,9 @@ test('the default bind is loopback', async () => {
     env: {},
   });
   const health = await fetch(`${started.url}/healthz`);
-  const elsewhere = nonLoopbackIpv4();
 
   expect(started.url).toBe(`http://127.0.0.1:${started.port}`);
   expect(health.status).toBe(200);
-  await expect(fetch(`http://${elsewhere}:${started.port}/healthz`)).rejects.toThrow();
 });
 
 test('a blank HOST keeps the loopback bind', async () => {
@@ -72,36 +73,101 @@ test('a blank HOST keeps the loopback bind', async () => {
     env: { HOST: '  ' },
   });
   const health = await fetch(`${started.url}/healthz`);
-  const elsewhere = nonLoopbackIpv4();
 
   expect(started.url).toBe(`http://127.0.0.1:${started.port}`);
   expect(health.status).toBe(200);
-  await expect(fetch(`http://${elsewhere}:${started.port}/healthz`)).rejects.toThrow();
 });
 
-test('HOST=0.0.0.0 listens on all interfaces and /healthz answers through that bind', async () => {
+test('HOST=0.0.0.0 advertises a loopback URL that answers /healthz', async () => {
   const started = await startHivemindAfterTest({
     port: 0,
     dataDir: null,
     responseKey: testResponseKey,
     env: { HOST: '0.0.0.0' },
   });
-  const elsewhere = nonLoopbackIpv4();
-  const throughBind = await fetch(`http://0.0.0.0:${started.port}/healthz`);
-  const throughInterface = await fetch(`http://${elsewhere}:${started.port}/healthz`);
+  const health = await fetch(`${started.url}/healthz`);
 
-  expect(throughBind.status).toBe(200);
-  expect(throughInterface.status).toBe(200);
+  expect(started.url).toBe(`http://127.0.0.1:${started.port}`);
+  expect(health.status).toBe(200);
 });
 
-function nonLoopbackIpv4(): string {
+test.skipIf(ipv6Loopback === null)(
+  'HOST=::1 advertises a bracketed IPv6 loopback URL',
+  async () => {
+    const started = await startHivemindAfterTest({
+      port: 0,
+      dataDir: null,
+      responseKey: testResponseKey,
+      env: { HOST: '::1' },
+    });
+    const health = await fetch(`${started.url}/healthz`);
+
+    expect(started.url).toBe(`http://[::1]:${started.port}`);
+    expect(health.status).toBe(200);
+  }
+);
+
+test.skipIf(nonLoopbackIpv4 === null)(
+  'the default bind refuses a non-loopback address',
+  async () => {
+    const started = await startHivemindAfterTest({
+      port: 0,
+      dataDir: null,
+      responseKey: testResponseKey,
+      env: {},
+    });
+    const elsewhere = requirePresent(nonLoopbackIpv4, 'this host has a non-loopback IPv4 address');
+
+    await expect(fetch(`http://${elsewhere}:${started.port}/healthz`)).rejects.toThrow();
+  }
+);
+
+test.skipIf(nonLoopbackIpv4 === null)('a blank HOST refuses a non-loopback address', async () => {
+  const started = await startHivemindAfterTest({
+    port: 0,
+    dataDir: null,
+    responseKey: testResponseKey,
+    env: { HOST: '  ' },
+  });
+  const elsewhere = requirePresent(nonLoopbackIpv4, 'this host has a non-loopback IPv4 address');
+
+  await expect(fetch(`http://${elsewhere}:${started.port}/healthz`)).rejects.toThrow();
+});
+
+test.skipIf(nonLoopbackIpv4 === null)(
+  'HOST=0.0.0.0 answers /healthz on a non-loopback address',
+  async () => {
+    const started = await startHivemindAfterTest({
+      port: 0,
+      dataDir: null,
+      responseKey: testResponseKey,
+      env: { HOST: '0.0.0.0' },
+    });
+    const elsewhere = requirePresent(nonLoopbackIpv4, 'this host has a non-loopback IPv4 address');
+    const health = await fetch(`http://${elsewhere}:${started.port}/healthz`);
+
+    expect(health.status).toBe(200);
+  }
+);
+
+function findNonLoopbackIpv4(): string | null {
   for (const addresses of Object.values(networkInterfaces())) {
     for (const address of addresses ?? []) {
       if (address.family === 'IPv4' && !address.internal) return address.address;
     }
   }
 
-  throw new Error('this host has no non-loopback IPv4 address');
+  return null;
+}
+
+function findIpv6Loopback(): string | null {
+  for (const addresses of Object.values(networkInterfaces())) {
+    for (const address of addresses ?? []) {
+      if (address.family === 'IPv6' && address.internal) return address.address;
+    }
+  }
+
+  return null;
 }
 
 test('a restarted process keeps the connection that existing groups use', async () => {
