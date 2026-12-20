@@ -14,6 +14,7 @@ type CachedRelease = {
 };
 
 let cachedRelease: CachedRelease | null = null;
+let inFlight: { apiBase: string; read: Promise<readonly CliReleaseAsset[]> } | null = null;
 
 /**
  * Read the asset names and GitHub SHA-256 digests on the latest GitHub Release.
@@ -22,7 +23,8 @@ let cachedRelease: CachedRelease | null = null;
  * built from the tag, and the binaries are uploaded after that release exists. A missing
  * latest release is an empty list. Any other failure is unavailable, and the error does not
  * repeat the GitHub address. A successful read is reused for {@link cliReleaseCacheMs} so a
- * public catalog cannot burn the unauthenticated GitHub quota.
+ * public catalog cannot burn the unauthenticated GitHub quota. Concurrent callers
+ * share one in-flight read.
  */
 export async function readLatestGithubCliRelease(options?: {
   apiBase?: string;
@@ -31,12 +33,19 @@ export async function readLatestGithubCliRelease(options?: {
   const cached = cachedAssets(apiBase);
 
   if (cached !== null) return cached;
+  if (inFlight !== null && inFlight.apiBase === apiBase) return inFlight.read;
 
-  const assets = await fetchLatestAssets(apiBase);
+  const read = fetchLatestAssets(apiBase).then(assets => {
+    cachedRelease = { apiBase, readAt: Date.now(), assets };
 
-  cachedRelease = { apiBase, readAt: Date.now(), assets };
+    return assets;
+  });
 
-  return assets;
+  inFlight = { apiBase, read };
+
+  return read.finally(() => {
+    if (inFlight?.read === read) inFlight = null;
+  });
 }
 
 function cachedAssets(apiBase: string): readonly CliReleaseAsset[] | null {

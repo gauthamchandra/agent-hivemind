@@ -63,6 +63,24 @@ test('the GitHub Release read copies each asset name and digest from the latest 
   expect(assets).toEqual([{ name: 'hivemind-linux-x64', digest: `sha256:${'d'.repeat(64)}` }]);
 });
 
+test('concurrent reads of a cold cache share one GitHub read', async () => {
+  const release = serveRelease(async () => {
+    await Bun.sleep(50);
+
+    return Response.json({
+      assets: [{ name: 'hivemind-linux-x64', digest: `sha256:${'d'.repeat(64)}` }],
+    });
+  });
+  const [first, second] = await Promise.all([
+    readLatestGithubCliRelease({ apiBase: release.apiBase }),
+    readLatestGithubCliRelease({ apiBase: release.apiBase }),
+  ]);
+
+  expect(first).toEqual([{ name: 'hivemind-linux-x64', digest: `sha256:${'d'.repeat(64)}` }]);
+  expect(second).toEqual(first);
+  expect(release.calls()).toBe(1);
+});
+
 test('a second read of the same GitHub base reuses the cached asset list', async () => {
   const release = serveRelease(() =>
     Response.json({
