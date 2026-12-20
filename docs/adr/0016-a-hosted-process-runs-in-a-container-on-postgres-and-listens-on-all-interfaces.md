@@ -16,7 +16,7 @@ The service currently reads no database URL. `HIVEMIND_POSTGRES_URL` is a CI tes
 
 A hosted process is a container image built from the repository `Dockerfile`. The image exposes the service port and sets `HOST=0.0.0.0` so the host can reach it. The process binds `HOST`. Unset or blank `HOST` keeps `127.0.0.1`.
 
-When `DATABASE_URL` is set to a non-blank connection string, startup opens that Postgres server, applies the migrations from ADR 0001, and does not start the in-process Postgres. When `DATABASE_URL` is unset or blank, startup keeps the in-process Postgres, including `HIVEMIND_DATA`. The service does not read `HIVEMIND_POSTGRES_URL`.
+When `DATABASE_URL` is set to a non-blank connection string, startup opens that Postgres server, applies the migrations from ADR 0001, and does not start the in-process Postgres. When `DATABASE_URL` is unset or blank, startup keeps the in-process Postgres, including `HIVEMIND_DATA`. The service does not read `HIVEMIND_POSTGRES_URL`. A test run does not read `DATABASE_URL`.
 
 Cursor enablement stays on `CURSOR_API_KEY` only. A blank key is unset. ADR 0012 still picks the adapter.
 
@@ -42,7 +42,7 @@ For example, a container starts with `DATABASE_URL` pointing at a Postgres serve
 
 ## Consequences
 
-Local tests stay on the in-process Postgres unless `DATABASE_URL` is set. `HIVEMIND_POSTGRES_URL` remains the CI test variable.
+Local tests stay on the in-process Postgres. A test run does not read `DATABASE_URL`, because a shell that exports it for another project would otherwise point the suite at an unrelated server and apply forward-only migrations to it. `HIVEMIND_POSTGRES_URL` remains the CI test variable.
 
 A container that still bound loopback would be unreachable from the host. The image therefore sets the hosted bind. A local run keeps loopback so the local process is not reachable from the network.
 
