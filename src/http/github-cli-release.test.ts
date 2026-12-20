@@ -50,17 +50,26 @@ test('the GitHub Release read copies each asset name and digest from the latest 
     }
 
     return Response.json({
+      tag_name: 'v0.2.0',
       assets: [
         {
           name: 'hivemind-linux-x64',
           digest: `sha256:${'d'.repeat(64)}`,
+          browser_download_url:
+            'https://github.com/gauthamchandra/agent-hivemind/releases/download/v0.2.0/hivemind-linux-x64',
         },
       ],
     });
   });
   const assets = await readLatestGithubCliRelease({ apiBase: release.apiBase });
 
-  expect(assets).toEqual([{ name: 'hivemind-linux-x64', digest: `sha256:${'d'.repeat(64)}` }]);
+  expect(assets).toEqual([
+    {
+      name: 'hivemind-linux-x64',
+      digest: `sha256:${'d'.repeat(64)}`,
+      url: 'https://github.com/gauthamchandra/agent-hivemind/releases/download/v0.2.0/hivemind-linux-x64',
+    },
+  ]);
 });
 
 test('concurrent reads of a cold cache share one GitHub read', async () => {
@@ -68,7 +77,14 @@ test('concurrent reads of a cold cache share one GitHub read', async () => {
     await Bun.sleep(50);
 
     return Response.json({
-      assets: [{ name: 'hivemind-linux-x64', digest: `sha256:${'d'.repeat(64)}` }],
+      assets: [
+        {
+          name: 'hivemind-linux-x64',
+          digest: `sha256:${'d'.repeat(64)}`,
+          browser_download_url:
+            'https://github.com/gauthamchandra/agent-hivemind/releases/download/v0.2.0/hivemind-linux-x64',
+        },
+      ],
     });
   });
   const [first, second] = await Promise.all([
@@ -76,7 +92,13 @@ test('concurrent reads of a cold cache share one GitHub read', async () => {
     readLatestGithubCliRelease({ apiBase: release.apiBase }),
   ]);
 
-  expect(first).toEqual([{ name: 'hivemind-linux-x64', digest: `sha256:${'d'.repeat(64)}` }]);
+  expect(first).toEqual([
+    {
+      name: 'hivemind-linux-x64',
+      digest: `sha256:${'d'.repeat(64)}`,
+      url: 'https://github.com/gauthamchandra/agent-hivemind/releases/download/v0.2.0/hivemind-linux-x64',
+    },
+  ]);
   expect(second).toEqual(first);
   expect(release.calls()).toBe(1);
 });
@@ -84,14 +106,27 @@ test('concurrent reads of a cold cache share one GitHub read', async () => {
 test('a second read of the same GitHub base reuses the cached asset list', async () => {
   const release = serveRelease(() =>
     Response.json({
-      assets: [{ name: 'hivemind-linux-x64', digest: `sha256:${'d'.repeat(64)}` }],
+      assets: [
+        {
+          name: 'hivemind-linux-x64',
+          digest: `sha256:${'d'.repeat(64)}`,
+          browser_download_url:
+            'https://github.com/gauthamchandra/agent-hivemind/releases/download/v0.2.0/hivemind-linux-x64',
+        },
+      ],
     })
   );
 
   await readLatestGithubCliRelease({ apiBase: release.apiBase });
   const again = await readLatestGithubCliRelease({ apiBase: release.apiBase });
 
-  expect(again).toEqual([{ name: 'hivemind-linux-x64', digest: `sha256:${'d'.repeat(64)}` }]);
+  expect(again).toEqual([
+    {
+      name: 'hivemind-linux-x64',
+      digest: `sha256:${'d'.repeat(64)}`,
+      url: 'https://github.com/gauthamchandra/agent-hivemind/releases/download/v0.2.0/hivemind-linux-x64',
+    },
+  ]);
   expect(release.calls()).toBe(1);
 });
 

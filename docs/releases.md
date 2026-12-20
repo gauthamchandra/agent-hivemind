@@ -45,8 +45,10 @@ caller already knows its operating system and CPU, picks the matching entry, and
 that file. This service does not serve the bytes.
 
 Each entry names `os` (`darwin`, `windows`, or `linux`), `arch` (`x64` or `arm64`), the
-asset `name`, a GitHub latest-download `url`, and the SHA-256 `sha256` of that asset.
-GitHub's latest-download URL returns 302 to the versioned file. The five assets are:
+asset `name`, a GitHub versioned-download `url`, and the SHA-256 `sha256` of that asset.
+The `url` and the `sha256` come from the same GitHub Release payload, so a first-install
+hash check still matches after a newer release while this service reuses that payload.
+The five assets are:
 
 | Target      | Asset name                 |
 | ----------- | -------------------------- |
@@ -61,10 +63,11 @@ Linux builds are the glibc targets. There is no Windows arm64 binary and no musl
 `{ "binaries": [] }`.
 
 The hash is GitHub's SHA-256 `digest` on each uploaded asset, returned as hex without the
-`sha256:` prefix. The catalog copies that digest from the latest GitHub Release, because the
-container image of a release is built before those files are uploaded. The service reuses
-that GitHub read for five minutes, so a public catalog stays inside GitHub's unauthenticated
-read limit. A GitHub read that fails makes the catalog unavailable.
+`sha256:` prefix. The catalog copies that digest and GitHub's `browser_download_url` from
+the latest GitHub Release, because the container image of a release is built before those
+files are uploaded. The service reuses that GitHub read for five minutes, so a public
+catalog stays inside GitHub's unauthenticated read limit. Concurrent callers share one
+in-flight read. A GitHub read that fails makes the catalog unavailable.
 
 First install checks that hash. A later update of an already installed binary does not.
 
@@ -81,12 +84,12 @@ sequenceDiagram
   participant S as hivemind-svc
   participant G as GitHub Release
   C->>S: GET /hivemind-cli/catalog
-  S->>G: read the latest release assets and digests
-  G-->>S: names and sha256 digests
+  S->>G: read the latest release assets, download URLs, and digests
+  G-->>S: names, versioned urls, and sha256 digests
   S-->>C: binaries with url and sha256
   C->>C: pick os and arch
   C->>G: download url
-  G-->>C: 302 to the versioned file
+  G-->>C: the file for that release
   C->>C: SHA-256 the bytes
   alt first install and the hash does not match
     C->>C: stop

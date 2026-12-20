@@ -2,8 +2,6 @@ import { readLatestGithubCliRelease } from '@/http/github-cli-release.ts';
 import type { CliReleaseAsset, HttpOptions, ReadLatestCliRelease } from '@/http/respond.ts';
 import { json } from '@/http/respond.ts';
 
-const latestDownload = 'https://github.com/gauthamchandra/agent-hivemind/releases/latest/download';
-
 const targets = [
   { os: 'darwin', arch: 'x64', name: 'hivemind-darwin-x64' },
   { os: 'darwin', arch: 'arm64', name: 'hivemind-darwin-arm64' },
@@ -42,16 +40,18 @@ function binariesFrom(assets: readonly CliReleaseAsset[]): CliBinary[] {
   const byName = new Map(assets.map(asset => [asset.name, asset]));
 
   return targets.flatMap(target => {
-    const sha256 = sha256Hex(byName.get(target.name)?.digest ?? null);
+    const asset = byName.get(target.name);
+    const sha256 = sha256Hex(asset?.digest ?? null);
+    const url = asset?.url ?? null;
 
-    if (sha256 === null) return [];
+    if (sha256 === null || url === null) return [];
 
     return [
       {
         os: target.os,
         arch: target.arch,
         name: target.name,
-        url: `${latestDownload}/${target.name}`,
+        url,
         sha256,
       },
     ];

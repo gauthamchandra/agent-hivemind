@@ -15,6 +15,7 @@ export const maxBody = 256 * 1024;
 export type CliReleaseAsset = {
   name: string;
   digest: string | null;
+  url: string | null;
 };
 
 export type ReadLatestCliRelease = () => Promise<readonly CliReleaseAsset[]>;

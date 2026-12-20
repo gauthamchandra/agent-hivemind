@@ -3,6 +3,8 @@ import type { CliReleaseAsset } from '@/http/respond.ts';
 
 const defaultApiBase = 'https://api.github.com';
 const latestReleasePath = '/repos/gauthamchandra/agent-hivemind/releases/latest';
+const versionedDownloadPrefix =
+  'https://github.com/gauthamchandra/agent-hivemind/releases/download/';
 const readTimeoutMs = 10_000;
 /** Unauthenticated GitHub allows 60 reads an hour. Five minutes keeps this process under that. */
 export const cliReleaseCacheMs = 5 * 60 * 1000;
@@ -17,7 +19,8 @@ let cachedRelease: CachedRelease | null = null;
 let inFlight: { apiBase: string; read: Promise<readonly CliReleaseAsset[]> } | null = null;
 
 /**
- * Read the asset names and GitHub SHA-256 digests on the latest GitHub Release.
+ * Read the asset names, versioned download URLs, and GitHub SHA-256 digests
+ * on the latest GitHub Release.
  *
  * <p>The catalog cannot bake those hashes into the image of the same release: the image is
  * built from the tag, and the binaries are uploaded after that release exists. A missing
@@ -117,9 +120,17 @@ function assetsFrom(body: unknown): CliReleaseAsset[] {
     if (!isRow(asset) || typeof asset.name !== 'string') return [];
 
     const digest = typeof asset.digest === 'string' ? asset.digest : null;
+    const url = versionedDownloadUrl(asset.browser_download_url);
 
-    return [{ name: asset.name, digest }];
+    return [{ name: asset.name, digest, url }];
   });
+}
+
+function versionedDownloadUrl(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  if (!value.startsWith(versionedDownloadPrefix)) return null;
+
+  return value;
 }
 
 function isRow(value: unknown): value is Record<string, unknown> {
