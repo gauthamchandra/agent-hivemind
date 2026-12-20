@@ -19,8 +19,10 @@ version. Documentation, chores, refactors, and tests stay out of the changelog.
 Merging that pull request is what publishes the release. release-please tags `vX.Y.Z` and
 opens a GitHub Release whose notes are the new changelog section. The same workflow run then
 builds the repository `Dockerfile` and pushes
-`ghcr.io/gauthamchandra/agent-hivemind:X.Y.Z`. The git tag is the versioned artifact a
-self-hoster checks out. The image tag is that same version, without the `v` prefix.
+`ghcr.io/gauthamchandra/agent-hivemind:X.Y.Z`
+([ADR 0017](adr/0017-a-github-release-publishes-the-container-image-to-ghcr.md)). The git tag
+is the versioned artifact a self-hoster checks out. The image tag is that same version,
+without the `v` prefix.
 
 ```bash
 git fetch origin tag v0.1.0
