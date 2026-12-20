@@ -1,5 +1,5 @@
 import { expect, spyOn, test } from 'bun:test';
-import type { PGlite } from '@electric-sql/pglite';
+import { PGlite } from '@electric-sql/pglite';
 import { requirePresent } from '@/testing/assertions.ts';
 import {
   closeOpenTestDatabases,
@@ -86,6 +86,50 @@ test('teardown reuses the empty instance and hides the last test from the next o
   const second = await openEmptyDatabase();
 
   expect(second === first).toBe(true);
+});
+
+test('opening the migrated helper twice in one test remigrates once', async () => {
+  const first = await openMigratedDatabase();
+  const second = await openMigratedDatabase();
+
+  expect(second === first).toBe(true);
+
+  const exec = spyOn(PGlite.prototype, 'exec');
+
+  try {
+    await runPendingTeardowns();
+
+    const drops = exec.mock.calls.filter(call => String(call[0]).includes('DROP SCHEMA'));
+
+    expect(drops).toHaveLength(1);
+  } finally {
+    exec.mockRestore();
+  }
+
+  expect(await leftoverTable(first, 'workspaces')).toBe('workspaces');
+});
+
+test('opening the empty helper twice in one test drops the schema once', async () => {
+  const first = await openEmptyDatabase();
+  const second = await openEmptyDatabase();
+
+  expect(second === first).toBe(true);
+
+  await first.exec('CREATE TABLE empty_double_open_probe (id int)');
+
+  const exec = spyOn(PGlite.prototype, 'exec');
+
+  try {
+    await runPendingTeardowns();
+
+    const drops = exec.mock.calls.filter(call => String(call[0]).includes('DROP SCHEMA'));
+
+    expect(drops).toHaveLength(1);
+  } finally {
+    exec.mockRestore();
+  }
+
+  expect(await leftoverTable(first, 'empty_double_open_probe')).toBeNull();
 });
 
 test('closing the file databases runs Bun.gc(true)', async () => {

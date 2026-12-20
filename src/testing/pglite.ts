@@ -12,6 +12,8 @@ type FileDatabases = {
 
 let openForFile: FileDatabases | null = null;
 
+const resetsPending = new WeakSet<PGlite>();
+
 /**
  * Open an empty in-memory database for the current test file.
  *
@@ -26,7 +28,7 @@ export async function openEmptyDatabase(): Promise<PGlite> {
 
   const database = databases.empty;
 
-  runAfterTest(() => resetEmptyDatabase(database));
+  resetAfterTest(database, resetEmptyDatabase);
 
   return database;
 }
@@ -47,7 +49,7 @@ export async function openMigratedDatabase(): Promise<PGlite> {
 
   const database = databases.migrated;
 
-  runAfterTest(() => resetMigratedDatabase(database));
+  resetAfterTest(database, resetMigratedDatabase);
 
   return database;
 }
@@ -84,6 +86,17 @@ async function closeFileDatabases(databases: FileDatabases): Promise<void> {
 
 async function closeDatabase(database: PGlite | null): Promise<void> {
   if (database !== null && !database.closed) await database.close();
+}
+
+function resetAfterTest(database: PGlite, reset: (database: PGlite) => Promise<void>): void {
+  if (resetsPending.has(database)) return;
+
+  resetsPending.add(database);
+
+  runAfterTest(async () => {
+    resetsPending.delete(database);
+    await reset(database);
+  });
 }
 
 async function resetEmptyDatabase(database: PGlite): Promise<void> {
