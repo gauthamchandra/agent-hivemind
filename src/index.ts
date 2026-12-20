@@ -48,7 +48,7 @@ export async function startHivemind(options?: {
   const database = dataDir === null ? new PGlite() : new PGlite(dataDir);
 
   try {
-    return await listen(database, options, notifier, humanChannel);
+    return await listen(database, options, notifier, humanChannel, listenHost(env));
   } catch (error) {
     await database.close();
     throw error;
@@ -67,7 +67,8 @@ async function listen(
       }
     | undefined,
   notifier: ReturnType<typeof webhookNotifierFromEnv>,
-  humanChannel: ReturnType<typeof humanChannelFromEnv>
+  humanChannel: ReturnType<typeof humanChannelFromEnv>,
+  hostname: string
 ): Promise<{
   url: string;
   port: number;
@@ -101,6 +102,7 @@ async function listen(
     deps,
     platforms,
     connectionId: saved.id,
+    hostname,
     ...(options?.port === undefined ? {} : { port: options.port }),
   });
   const workerId = createWorkerId(systemRandom.bytes(8));
@@ -151,6 +153,12 @@ async function listen(
       await database.close();
     },
   };
+}
+
+function listenHost(env: Record<string, string | undefined>): string {
+  const host = env.HOST?.trim() ?? '';
+
+  return host.length === 0 ? '127.0.0.1' : host;
 }
 
 function configuredResponseKey(given: string | undefined): string {

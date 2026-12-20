@@ -22,9 +22,10 @@ export async function startHttp(options: HttpOptions): Promise<{
   url: string;
   stop: () => void;
 }> {
+  const hostname = options.hostname ?? '127.0.0.1';
   const server = Bun.serve({
     port: options.port ?? 0,
-    hostname: '127.0.0.1',
+    hostname,
     maxRequestBodySize: maxBody,
     fetch(request) {
       return handle(options, request);
@@ -33,7 +34,7 @@ export async function startHttp(options: HttpOptions): Promise<{
 
   return {
     port: server.port ?? 0,
-    url: `http://127.0.0.1:${server.port}`,
+    url: `http://${hostname}:${server.port}`,
     stop() {
       server.stop(true);
     },

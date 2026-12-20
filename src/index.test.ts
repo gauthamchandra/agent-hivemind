@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { networkInterfaces } from 'node:os';
 import { startRecordedCursor } from '@/platform/cursor/recorded-server.ts';
 import { requirePresent } from '@/testing/assertions.ts';
 import { testResponseKey } from '@/testing/deps.ts';
@@ -47,6 +48,61 @@ test(
   // The first boot compiles PGlite. On CI that can take longer than Bun's 5 second default.
   { timeout: 20_000 }
 );
+
+test('the default bind is loopback', async () => {
+  const started = await startHivemindAfterTest({
+    port: 0,
+    dataDir: null,
+    responseKey: testResponseKey,
+    env: {},
+  });
+  const health = await fetch(`${started.url}/healthz`);
+  const elsewhere = nonLoopbackIpv4();
+
+  expect(started.url).toBe(`http://127.0.0.1:${started.port}`);
+  expect(health.status).toBe(200);
+  await expect(fetch(`http://${elsewhere}:${started.port}/healthz`)).rejects.toThrow();
+});
+
+test('a blank HOST keeps the loopback bind', async () => {
+  const started = await startHivemindAfterTest({
+    port: 0,
+    dataDir: null,
+    responseKey: testResponseKey,
+    env: { HOST: '  ' },
+  });
+  const health = await fetch(`${started.url}/healthz`);
+  const elsewhere = nonLoopbackIpv4();
+
+  expect(started.url).toBe(`http://127.0.0.1:${started.port}`);
+  expect(health.status).toBe(200);
+  await expect(fetch(`http://${elsewhere}:${started.port}/healthz`)).rejects.toThrow();
+});
+
+test('HOST=0.0.0.0 listens on all interfaces and /healthz answers through that bind', async () => {
+  const started = await startHivemindAfterTest({
+    port: 0,
+    dataDir: null,
+    responseKey: testResponseKey,
+    env: { HOST: '0.0.0.0' },
+  });
+  const elsewhere = nonLoopbackIpv4();
+  const throughBind = await fetch(`http://0.0.0.0:${started.port}/healthz`);
+  const throughInterface = await fetch(`http://${elsewhere}:${started.port}/healthz`);
+
+  expect(throughBind.status).toBe(200);
+  expect(throughInterface.status).toBe(200);
+});
+
+function nonLoopbackIpv4(): string {
+  for (const addresses of Object.values(networkInterfaces())) {
+    for (const address of addresses ?? []) {
+      if (address.family === 'IPv4' && !address.internal) return address.address;
+    }
+  }
+
+  throw new Error('this host has no non-loopback IPv4 address');
+}
 
 test('a restarted process keeps the connection that existing groups use', async () => {
   const directory = await createTemporaryDirectory();
