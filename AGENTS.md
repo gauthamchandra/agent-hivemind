@@ -168,9 +168,11 @@ import { test, expect, mock, spyOn } from 'bun:test';
 
 The rules are in [CONTRIBUTING.md](CONTRIBUTING.md). The mechanics:
 
-- Open a database with `openMigratedDatabase()` from `@/testing/pglite.ts`. It restores a
-  migrated snapshot in about 100ms. Use `openEmptyDatabase()` only when the test needs no
-  tables: a fresh instance costs about 650ms. Biome rejects `new PGlite(`.
+- Open a database with `openMigratedDatabase()` from `@/testing/pglite.ts`. The first call in
+  a file restores a migrated snapshot in about 100ms. Later calls in that file reuse the same
+  instance. Teardown restores the migrated schema and clears the previous test's rows. Use
+  `openEmptyDatabase()` only when the test needs no tables: the first call in a file costs
+  about 650ms. Biome rejects `new PGlite(`.
 - Check `src/testing/` before writing setup code. When a second test file needs the same
   boot, HTTP call, fixture, or polling loop, add it there.
 - A preload hook (`src/testing/setup.ts`) runs teardown after each test. Register cleanup

@@ -17,8 +17,8 @@ they both describe.
 - **Shared test helpers.** Open databases, boot the service, and wait for async state through
   `src/testing/` (`openMigratedDatabase()`, `bootService()`, `waitUntil()`), not through
   copies in a test file. A Biome rule rejects `new PGlite(` outside `src/testing` and
-  `src/index.ts`. Teardown runs after every test, so a test needs no manual `close()` or
-  `stop()`.
+  `src/index.ts`. One PGlite instance serves a test file, and teardown clears its data after
+  every test, so a test needs no manual `close()` or `stop()`.
 - **Missing values fail the test.** Use `requirePresent()` instead of `?? ''` or `!`, so a
   missing value cannot let a later assertion pass for the wrong reason.
 - **Tests stand alone.** Tests may run in random order, so a test must not rely on another
