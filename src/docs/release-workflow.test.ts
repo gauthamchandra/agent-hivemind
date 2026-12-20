@@ -57,7 +57,7 @@ test('a created release compiles and uploads the five CLI binaries', async () =>
   const releases = await readRepoFile('docs/releases.md');
   const publishCli = workflow.slice(workflow.indexOf('  publish-cli:'));
 
-  expect(workflow).toContain("needs.release-please.outputs.release_created == 'true'");
+  expect(publishCli).toContain("needs.release-please.outputs.release_created == 'true'");
   expect(publishCli).toContain('needs: release-please');
   expect(publishCli).toContain('contents: write');
   expect(publishCli).toContain(`ref: \${{ needs.release-please.outputs.tag_name }}`);
@@ -66,11 +66,6 @@ test('a created release compiles and uploads the five CLI binaries', async () =>
   expect(workflow).toContain('bun-windows-x64');
   expect(workflow).toContain('bun-linux-x64');
   expect(workflow).toContain('bun-linux-arm64');
-  expect(workflow).toContain('hivemind-darwin-x64');
-  expect(workflow).toContain('hivemind-darwin-arm64');
-  expect(workflow).toContain('hivemind-windows-x64.exe');
-  expect(workflow).toContain('hivemind-linux-x64');
-  expect(workflow).toContain('hivemind-linux-arm64');
   expect(workflow).not.toContain('bun-windows-arm64');
   expect(workflow).not.toContain('musl');
   expect(publishCli).toContain('bun build --compile --target=bun-darwin-x64');
@@ -78,7 +73,15 @@ test('a created release compiles and uploads the five CLI binaries', async () =>
   expect(publishCli).toContain('bun build --compile --target=bun-windows-x64');
   expect(publishCli).toContain('bun build --compile --target=bun-linux-x64');
   expect(publishCli).toContain('bun build --compile --target=bun-linux-arm64');
-  expect(publishCli).toContain('gh release upload');
+  const upload = publishCli.slice(
+    publishCli.indexOf('gh release upload'),
+    publishCli.indexOf('--clobber')
+  );
+  expect(upload).toContain('hivemind-darwin-x64');
+  expect(upload).toContain('hivemind-darwin-arm64');
+  expect(upload).toContain('hivemind-windows-x64.exe');
+  expect(upload).toContain('hivemind-linux-x64');
+  expect(upload).toContain('hivemind-linux-arm64');
   expect(publishCli).toContain('--clobber');
   expect(actionRefs(workflow).every(ref => /^[0-9a-f]{40}$/.test(ref))).toBe(true);
   expect(workflow.toLowerCase()).not.toContain('fly');
