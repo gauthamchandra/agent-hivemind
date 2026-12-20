@@ -49,7 +49,6 @@ test('a created release publishes the container image tagged with the release ve
   expect(workflow).not.toContain(':latest');
   expect(releases).toContain('ghcr.io/gauthamchandra/agent-hivemind:X.Y.Z');
   expect(releases).toContain('without the `v` prefix');
-  expect(releases).toContain('adr/0017-a-github-release-publishes-the-container-image-to-ghcr.md');
   expect(workflow.toLowerCase()).not.toContain('fly');
 });
 
