@@ -1,0 +1,39 @@
+import { expect, test } from 'bun:test';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createTemporaryDirectory } from '@/testing/files.ts';
+
+const root = fileURLToPath(new URL('../..', import.meta.url));
+const usage =
+  'Run hivemind enroll, whoami, models, task, member, release, resume, send, ask, answer, relay, inbox, or escalate.';
+
+test(
+  'a compile of src/cli/main.ts for this host prints the hivemind usage line',
+  async () => {
+    const directory = await createTemporaryDirectory('hivemind-compile-');
+    const outfile = join(directory, 'hivemind');
+    const built = Bun.spawn(
+      ['bun', 'build', '--compile', 'src/cli/main.ts', '--outfile', outfile],
+      {
+        cwd: root,
+        stdout: 'pipe',
+        stderr: 'pipe',
+      }
+    );
+    const buildOutput = `${await new Response(built.stdout).text()}${await new Response(built.stderr).text()}`;
+    const buildCode = await built.exited;
+
+    expect({ buildCode, buildOutput }).toMatchObject({ buildCode: 0 });
+
+    const ran = Bun.spawn([outfile], {
+      stdout: 'pipe',
+      stderr: 'pipe',
+    });
+    const stderr = await new Response(ran.stderr).text();
+    const code = await ran.exited;
+
+    expect(code).toBe(12);
+    expect(stderr).toContain(usage);
+  },
+  { timeout: 30_000 }
+);

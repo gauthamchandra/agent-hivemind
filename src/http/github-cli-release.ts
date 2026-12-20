@@ -1,0 +1,118 @@
+import { HivemindError } from '@/domain/errors.ts';
+import type { CliReleaseAsset } from '@/http/respond.ts';
+
+const defaultApiBase = 'https://api.github.com';
+const latestReleasePath = '/repos/gauthamchandra/agent-hivemind/releases/latest';
+const readTimeoutMs = 10_000;
+/** Unauthenticated GitHub allows 60 reads an hour. Five minutes keeps this process under that. */
+export const cliReleaseCacheMs = 5 * 60 * 1000;
+
+type CachedRelease = {
+  apiBase: string;
+  readAt: number;
+  assets: readonly CliReleaseAsset[];
+};
+
+let cachedRelease: CachedRelease | null = null;
+
+/**
+ * Read the asset names and GitHub SHA-256 digests on the latest GitHub Release.
+ *
+ * <p>The catalog cannot bake those hashes into the image of the same release: the image is
+ * built from the tag, and the binaries are uploaded after that release exists. A missing
+ * latest release is an empty list. Any other failure is unavailable, and the error does not
+ * repeat the GitHub address. A successful read is reused for {@link cliReleaseCacheMs} so a
+ * public catalog cannot burn the unauthenticated GitHub quota.
+ */
+export async function readLatestGithubCliRelease(options?: {
+  apiBase?: string;
+}): Promise<readonly CliReleaseAsset[]> {
+  const apiBase = options?.apiBase ?? defaultApiBase;
+  const cached = cachedAssets(apiBase);
+
+  if (cached !== null) return cached;
+
+  const assets = await fetchLatestAssets(apiBase);
+
+  cachedRelease = { apiBase, readAt: Date.now(), assets };
+
+  return assets;
+}
+
+function cachedAssets(apiBase: string): readonly CliReleaseAsset[] | null {
+  if (cachedRelease === null || cachedRelease.apiBase !== apiBase) return null;
+  if (Date.now() - cachedRelease.readAt >= cliReleaseCacheMs) return null;
+
+  return cachedRelease.assets;
+}
+
+async function fetchLatestAssets(apiBase: string): Promise<readonly CliReleaseAsset[]> {
+  const target = new URL(latestReleasePath, checkedBase(apiBase));
+
+  let response: Response;
+
+  try {
+    response = await fetch(target, {
+      method: 'GET',
+      redirect: 'manual',
+      signal: AbortSignal.timeout(readTimeoutMs),
+      headers: {
+        accept: 'application/vnd.github+json',
+        'user-agent': 'agent-hivemind',
+        'x-github-api-version': '2022-11-28',
+      },
+    });
+  } catch {
+    throw new HivemindError('unavailable', 'The service could not complete the request.');
+  }
+
+  if (response.status === 404) return [];
+
+  if (response.status !== 200) {
+    throw new HivemindError('unavailable', 'The service could not complete the request.');
+  }
+
+  return assetsFrom(await readJson(response));
+}
+
+function checkedBase(apiBase: string): URL {
+  let url: URL;
+
+  try {
+    url = new URL(apiBase);
+  } catch {
+    throw new HivemindError('unavailable', 'The service could not complete the request.');
+  }
+
+  const loopback = url.hostname === '127.0.0.1' || url.hostname === 'localhost';
+
+  if (url.protocol === 'https:' || (url.protocol === 'http:' && loopback)) return url;
+
+  throw new HivemindError('unavailable', 'The service could not complete the request.');
+}
+
+async function readJson(response: Response): Promise<unknown> {
+  try {
+    return (await response.json()) as unknown;
+  } catch {
+    throw new HivemindError('unavailable', 'The service could not complete the request.');
+  }
+}
+
+function assetsFrom(body: unknown): CliReleaseAsset[] {
+  if (!isRow(body) || !Array.isArray(body.assets)) {
+    throw new HivemindError('unavailable', 'The service could not complete the request.');
+  }
+
+  return body.assets.flatMap(asset => {
+    if (!isRow(asset) || typeof asset.name !== 'string') return [];
+
+    const digest = typeof asset.digest === 'string' ? asset.digest : null;
+
+    return [{ name: asset.name, digest }];
+  });
+}
+
+function isRow(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}

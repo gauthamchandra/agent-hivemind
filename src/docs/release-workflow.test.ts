@@ -52,6 +52,40 @@ test('a created release publishes the container image tagged with the release ve
   expect(workflow.toLowerCase()).not.toContain('fly');
 });
 
+test('a created release compiles and uploads the five CLI binaries', async () => {
+  const workflow = await readRepoFile('.github/workflows/release.yml');
+  const releases = await readRepoFile('docs/releases.md');
+  const publishCli = workflow.slice(workflow.indexOf('  publish-cli:'));
+
+  expect(workflow).toContain("needs.release-please.outputs.release_created == 'true'");
+  expect(publishCli).toContain('needs: release-please');
+  expect(publishCli).toContain('contents: write');
+  expect(publishCli).toContain(`ref: \${{ needs.release-please.outputs.tag_name }}`);
+  expect(workflow).toContain('bun-darwin-x64');
+  expect(workflow).toContain('bun-darwin-arm64');
+  expect(workflow).toContain('bun-windows-x64');
+  expect(workflow).toContain('bun-linux-x64');
+  expect(workflow).toContain('bun-linux-arm64');
+  expect(workflow).toContain('hivemind-darwin-x64');
+  expect(workflow).toContain('hivemind-darwin-arm64');
+  expect(workflow).toContain('hivemind-windows-x64.exe');
+  expect(workflow).toContain('hivemind-linux-x64');
+  expect(workflow).toContain('hivemind-linux-arm64');
+  expect(workflow).not.toContain('bun-windows-arm64');
+  expect(workflow).not.toContain('musl');
+  expect(publishCli).toContain('bun build --compile --target=bun-darwin-x64');
+  expect(publishCli).toContain('bun build --compile --target=bun-darwin-arm64');
+  expect(publishCli).toContain('bun build --compile --target=bun-windows-x64');
+  expect(publishCli).toContain('bun build --compile --target=bun-linux-x64');
+  expect(publishCli).toContain('bun build --compile --target=bun-linux-arm64');
+  expect(publishCli).toContain('gh release upload');
+  expect(publishCli).toContain('--clobber');
+  expect(actionRefs(workflow).every(ref => /^[0-9a-f]{40}$/.test(ref))).toBe(true);
+  expect(workflow.toLowerCase()).not.toContain('fly');
+  expect(releases).toContain('GET /hivemind-cli/catalog');
+  expect(releases).toContain('first install');
+});
+
 test('release-please versions this package from the manifest and writes a changelog', async () => {
   const manifest = JSON.parse(await readRepoFile('.release-please-manifest.json')) as {
     '.': string;

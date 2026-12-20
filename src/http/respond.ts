@@ -12,12 +12,21 @@ import type { Platforms } from '@/ports/platform.ts';
 
 export const maxBody = 256 * 1024;
 
+export type CliReleaseAsset = {
+  name: string;
+  digest: string | null;
+};
+
+export type ReadLatestCliRelease = () => Promise<readonly CliReleaseAsset[]>;
+
 export type HttpOptions = {
   deps: ServiceDeps;
   platforms: Platforms;
   connectionId: ConnectionId;
   port?: number;
   hostname?: string;
+  /** Tests inject a fake. Production reads the latest GitHub Release. */
+  readLatestCliRelease?: ReadLatestCliRelease;
 };
 
 export type KeyCaller = {

@@ -19,8 +19,9 @@ version. Documentation, chores, refactors, and tests stay out of the changelog.
 Merging that pull request is what publishes the release. release-please tags `vX.Y.Z` and
 opens a GitHub Release whose notes are the new changelog section. The same workflow run then
 builds the repository `Dockerfile` and pushes
-`ghcr.io/gauthamchandra/agent-hivemind:X.Y.Z`. The git tag is the versioned artifact a
-self-hoster checks out. The image tag is that same version, without the `v` prefix.
+`ghcr.io/gauthamchandra/agent-hivemind:X.Y.Z`. That run also compiles the `hivemind` command
+for five targets and uploads those files to the GitHub Release. The git tag is the versioned
+artifact a self-hoster checks out. The image tag is that same version, without the `v` prefix.
 
 ```bash
 git fetch origin tag v0.1.0
@@ -36,6 +37,64 @@ sets it public once, the same way Kinglet's package is public, so a host can pul
 A hosted Fly.io deploy keeps its current configuration and its current trigger. This
 workflow does not call it.
 
+## CLI download catalog
+
+`GET /hivemind-cli/catalog` is a public list of the compiled `hivemind` binaries and their
+hashes. It needs no credential. It does not read User-Agent, and it does not redirect. The
+caller already knows its operating system and CPU, picks the matching entry, and downloads
+that file. This service does not serve the bytes.
+
+Each entry names `os` (`darwin`, `windows`, or `linux`), `arch` (`x64` or `arm64`), the
+asset `name`, a GitHub latest-download `url`, and the SHA-256 `sha256` of that asset.
+GitHub's latest-download URL returns 302 to the versioned file. The five assets are:
+
+| Target      | Asset name                 |
+| ----------- | -------------------------- |
+| macOS x64   | `hivemind-darwin-x64`      |
+| macOS arm64 | `hivemind-darwin-arm64`    |
+| Windows x64 | `hivemind-windows-x64.exe` |
+| Linux x64   | `hivemind-linux-x64`       |
+| Linux arm64 | `hivemind-linux-arm64`     |
+
+Linux builds are the glibc targets. There is no Windows arm64 binary and no musl binary.
+`v0.1.0` has none of these assets. Until a later release uploads them, the catalog returns
+`{ "binaries": [] }`.
+
+The hash is GitHub's SHA-256 `digest` on each uploaded asset, returned as hex without the
+`sha256:` prefix. The catalog copies that digest from the latest GitHub Release, because the
+container image of a release is built before those files are uploaded. The service reuses
+that GitHub read for five minutes, so a public catalog stays inside GitHub's unauthenticated
+read limit. A GitHub read that fails makes the catalog unavailable.
+
+First install checks that hash. A later update of an already installed binary does not.
+
+1. Read `GET /hivemind-cli/catalog`.
+2. Pick the entry whose `os` and `arch` match this machine.
+3. Download `url`.
+4. Hash those bytes with SHA-256.
+5. Compare that value to `sha256`. A mismatch stops first install.
+6. On macOS and Linux, mark the file executable before running it.
+
+```mermaid
+sequenceDiagram
+  participant C as Caller
+  participant S as hivemind-svc
+  participant G as GitHub Release
+  C->>S: GET /hivemind-cli/catalog
+  S->>G: read the latest release assets and digests
+  G-->>S: names and sha256 digests
+  S-->>C: binaries with url and sha256
+  C->>C: pick os and arch
+  C->>G: download url
+  G-->>C: 302 to the versioned file
+  C->>C: SHA-256 the bytes
+  alt first install and the hash does not match
+    C->>C: stop
+  else first install and the hash matches, or a later update
+    C->>C: keep the binary
+  end
+```
+
 ## Before the first run
 
 Install that same GitHub App on this repository, then set the Actions secrets `RELEASE_APP_ID`
@@ -50,4 +109,6 @@ breaking change, so the first release pull request is `chore: release 0.1.0`. It
 lists those features, including "Hold one lock while pending migrations run". Merging that
 pull request tags `v0.1.0`. A self-hoster checks out `v0.1.0` and reads `CHANGELOG.md`.
 A later release, after this publish job is on `main`, also pushes
-`ghcr.io/gauthamchandra/agent-hivemind` tagged with that release version.
+`ghcr.io/gauthamchandra/agent-hivemind` tagged with that release version. A later release,
+after the CLI publish job is on `main`, also uploads the five `hivemind` binaries, and
+`GET /hivemind-cli/catalog` then lists them.

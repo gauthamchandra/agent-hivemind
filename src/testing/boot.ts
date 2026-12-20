@@ -1,6 +1,7 @@
 import { openInstallation } from '@/core/installation.ts';
 import { defaultWorkspaceId } from '@/domain/ids.ts';
 import { formatTime } from '@/domain/time.ts';
+import type { ReadLatestCliRelease } from '@/http/respond.ts';
 import { startHttp } from '@/http/server.ts';
 import { createSimulatedPlatform } from '@/platform/simulated/adapter.ts';
 import { requirePresent } from '@/testing/assertions.ts';
@@ -9,7 +10,10 @@ import { openMigratedDatabase } from '@/testing/pglite.ts';
 import { createTestPlatforms, simulatedAdapterName } from '@/testing/platforms.ts';
 import { runAfterTest } from '@/testing/teardown.ts';
 
-type BootOptions = { secretInjection?: boolean };
+type BootOptions = {
+  secretInjection?: boolean;
+  readLatestCliRelease?: ReadLatestCliRelease;
+};
 
 /**
  * Boot the service on a migrated database and the simulated platform, with no HTTP server.
@@ -64,6 +68,9 @@ export async function bootHttpService(options?: BootOptions) {
     deps: service.deps,
     platforms: service.platforms,
     connectionId: service.connectionId,
+    ...(options?.readLatestCliRelease === undefined
+      ? {}
+      : { readLatestCliRelease: options.readLatestCliRelease }),
   });
 
   runAfterTest(() => server.stop());
