@@ -170,6 +170,65 @@ function findIpv6Loopback(): string | null {
   return null;
 }
 
+test('an unset DATABASE_URL still answers /healthz on the in-process Postgres', async () => {
+  const started = await startHivemindAfterTest({
+    port: 0,
+    dataDir: null,
+    responseKey: testResponseKey,
+    env: {},
+  });
+  const health = await fetch(`${started.url}/healthz`);
+
+  expect(health.status).toBe(200);
+  expect(started.bootstrapSecret?.startsWith('opk_')).toBe(true);
+});
+
+test('a blank DATABASE_URL still uses the in-process Postgres', async () => {
+  const started = await startHivemindAfterTest({
+    port: 0,
+    dataDir: null,
+    responseKey: testResponseKey,
+    env: { DATABASE_URL: '  ' },
+  });
+  const health = await fetch(`${started.url}/healthz`);
+
+  expect(health.status).toBe(200);
+  expect(started.bootstrapSecret?.startsWith('opk_')).toBe(true);
+});
+
+test('startHivemind does not open DATABASE_URL from the process environment', async () => {
+  const previous = process.env.DATABASE_URL;
+
+  process.env.DATABASE_URL = 'postgres://127.0.0.1:1/hivemind-must-not-open';
+  runAfterTest(() => {
+    if (previous === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = previous;
+  });
+
+  const started = await startHivemindAfterTest({
+    port: 0,
+    dataDir: null,
+    responseKey: testResponseKey,
+  });
+  const health = await fetch(`${started.url}/healthz`);
+
+  expect(health.status).toBe(200);
+  expect(started.bootstrapSecret?.startsWith('opk_')).toBe(true);
+});
+
+test('HIVEMIND_POSTGRES_URL does not select the Postgres store', async () => {
+  const started = await startHivemindAfterTest({
+    port: 0,
+    dataDir: null,
+    responseKey: testResponseKey,
+    env: { HIVEMIND_POSTGRES_URL: 'postgres://127.0.0.1:1/hivemind-must-not-open' },
+  });
+  const health = await fetch(`${started.url}/healthz`);
+
+  expect(health.status).toBe(200);
+  expect(started.bootstrapSecret?.startsWith('opk_')).toBe(true);
+});
+
 test('a restarted process keeps the connection that existing groups use', async () => {
   const directory = await createTemporaryDirectory();
   const recorded = startRecordedCursor({ credential: 'cursor-test-key', logs: [] });

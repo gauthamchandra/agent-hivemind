@@ -222,19 +222,20 @@ PORT=8787 bun run start
 
 The service reads these variables:
 
-| Variable                               | What it does                                                                                                   |
-| -------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `HIVEMIND_RESPONSE_KEY`                | Required: the service will not start without it. Generate it once and reuse it.                                |
-| `PORT`                                 | Listen port. Unset uses an ephemeral port.                                                                     |
-| `HOST`                                 | Bind address. Unset or blank uses `127.0.0.1`. The container image sets `0.0.0.0`.                             |
-| `HIVEMIND_DATA`                        | Directory for the Postgres data. Defaults to `.hivemind`.                                                      |
-| `HIVEMIND_CLOSED_GROUP_RETENTION_DAYS` | Days a closed group is kept. Unset is 90. `--closed-group-retention-days` overrides it.                        |
-| `HIVEMIND_POSTGRES_URL`                | Connection string for the PostgreSQL spawn-gate test. The service does not read it.                            |
-| `HIVEMIND_WEBHOOK_URL`                 | Optional. Where alert notifications are sent. See [Receive alert notifications](#receive-alert-notifications). |
-| `HIVEMIND_WEBHOOK_SECRET`              | Required when the webhook address is set. Signs each notification.                                             |
-| `HIVEMIND_HUMAN_CHANNEL_URL`           | Optional. Where an escalation ask is sent. See [Ask a person](#ask-a-person).                                  |
-| `HIVEMIND_HUMAN_CHANNEL_SECRET`        | Required when the human channel address is set. Signs each ask. It is not the webhook secret.                  |
-| `CURSOR_API_KEY`                       | Optional. On a new database, start sessions on Cursor. An existing database keeps its saved adapter.           |
+| Variable                               | What it does                                                                                                      |
+| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `HIVEMIND_RESPONSE_KEY`                | Required: the service will not start without it. Generate it once and reuse it.                                   |
+| `PORT`                                 | Listen port. Unset uses an ephemeral port.                                                                        |
+| `HOST`                                 | Bind address. Unset or blank uses `127.0.0.1`. The container image sets `0.0.0.0`.                                |
+| `DATABASE_URL`                         | Optional. A non-blank connection string opens that Postgres server. Unset or blank keeps the in-process Postgres. |
+| `HIVEMIND_DATA`                        | Directory for the in-process Postgres data when `DATABASE_URL` is unset or blank. Defaults to `.hivemind`.        |
+| `HIVEMIND_CLOSED_GROUP_RETENTION_DAYS` | Days a closed group is kept. Unset is 90. `--closed-group-retention-days` overrides it.                           |
+| `HIVEMIND_POSTGRES_URL`                | Connection string for the PostgreSQL spawn-gate test. The service does not read it.                               |
+| `HIVEMIND_WEBHOOK_URL`                 | Optional. Where alert notifications are sent. See [Receive alert notifications](#receive-alert-notifications).    |
+| `HIVEMIND_WEBHOOK_SECRET`              | Required when the webhook address is set. Signs each notification.                                                |
+| `HIVEMIND_HUMAN_CHANNEL_URL`           | Optional. Where an escalation ask is sent. See [Ask a person](#ask-a-person).                                     |
+| `HIVEMIND_HUMAN_CHANNEL_SECRET`        | Required when the human channel address is set. Signs each ask. It is not the webhook secret.                     |
+| `CURSOR_API_KEY`                       | Optional. On a new database, start sessions on Cursor. An existing database keeps its saved adapter.              |
 
 In a second terminal, with the bootstrap key from the first:
 
