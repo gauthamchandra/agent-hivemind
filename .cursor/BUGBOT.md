@@ -65,6 +65,15 @@ or port, a changed meaning of a state machine or the policy table, a changed dat
 invariant or migration approach, a new dependency, external system or authentication path, or a
 settled product-level decision.
 
+Do not flag a missing ADR for a tunable setting, a small behavior change, or a release or
+packaging step. Publishing the release image, the public CLI download catalog, and refusing
+a client below the minimum version need no ADR, even when the change reads GitHub, adds a
+public route, or changes how a client talks to the service. When it is unclear whether a
+change meets the bar, do not flag a missing ADR. Still flag a missing ADR when the change
+adds, removes, or moves a layer boundary, adds or changes a port, changes what a state
+machine or the policy table means, changes a data-model invariant or how migrations run,
+adds a runtime dependency, or adds a new way to authenticate.
+
 ### YAGNI
 
 Flag speculative helpers, config for values that never change, single-implementation

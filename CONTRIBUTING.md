@@ -52,16 +52,20 @@ they both describe.
 
 ## Architecture decisions
 
-A change that settles something a later contributor would otherwise reopen needs an
-architecture decision record (ADR) in [`docs/adr/`](docs/adr/). Add it in the same pull request
-as the first code that depends on it, or before.
+A significant architectural decision needs an architecture decision record (ADR) in
+[`docs/adr/`](docs/adr/). Add it in the same pull request as the first code that depends on it,
+or before.
 
-An ADR records a significant architectural decision. It does not record a small decision or a
-tunable value. How long a stored model catalog stays fresh is a setting. The decision is that
-the list is a stored row, and that the next read fetches it when the row is missing or stale
+An ADR records a significant architectural decision. It does not record a tunable setting, a
+small behavior change, or a release or packaging step. How long a stored model catalog stays
+fresh is a setting. The decision is that the list is a stored row, and that the next read
+fetches it when the row is missing or stale
 ([ADR 0015](docs/adr/0015-the-next-read-fetches-the-model-catalog-when-its-stored-row-is-missing-or-stale.md)).
 A duration, a limit, or a count is a setting when changing it does not meet the list below.
-Record a setting in the code, or in the doc that describes current behaviour.
+Record a setting, a small behavior change, or a release or packaging step in the code, or in
+the doc that describes current behaviour. Publishing the release image, the public CLI
+download catalog, and refusing a client below the minimum version are examples that need no
+ADR.
 
 A pull request that builds on an ADR accepted earlier needs no new one when that ADR already
 covers the decision. It names the ADR in its description. If the change goes beyond what the
@@ -80,8 +84,13 @@ Write an ADR when the change:
   how spend is measured.
 
 A bug fix, a refactor that keeps the boundaries, a change that follows an existing pattern, a
-small decision, and a tunable value need no ADR. When it is unclear whether a change meets the
-list above, write one. They are short.
+small decision, a small behavior change, a tunable setting, and a release or packaging step
+need no ADR. Those exemptions still hold when the change also reads as adding an external
+system or settling a product-level question. A change that adds, removes, or moves a layer
+boundary, adds or changes a port, changes what a state machine or the policy table means,
+changes a data-model invariant or how migrations run, adds a runtime dependency, or adds a
+new way to authenticate still needs an ADR. When it is unclear whether a change meets the
+list above, do not write one.
 
 Name the file with the next number, `NNNN-short-name.md`. Follow
 [ADR 0001](docs/adr/0001-forward-only-sql-migrations.md) and the document shape in

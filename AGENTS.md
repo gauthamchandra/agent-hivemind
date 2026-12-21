@@ -242,7 +242,7 @@ Relative imports within a module are fine. Prefer `@/` when crossing package roo
 
 ## ADRs
 
-An ADR records a significant architectural decision. It does not record a small decision or a tunable value. What counts as significant, and what is a setting, is in [CONTRIBUTING.md](CONTRIBUTING.md#architecture-decisions).
+An ADR records a significant architectural decision. It does not record a tunable setting, a small behavior change, or a release or packaging step. Publishing the release image, the public CLI download catalog, and refusing a client below the minimum version need no ADR. When it is unclear whether a change needs an ADR, do not write one. What counts as significant is in [CONTRIBUTING.md](CONTRIBUTING.md#architecture-decisions).
 
 An ADR uses Michael Nygard's sections: title, status, context, decision, consequences. Include one concrete example in the decision. Do not add other headings.
 
