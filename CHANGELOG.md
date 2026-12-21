@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.0](https://github.com/gauthamchandra/agent-hivemind/compare/v0.1.0...v0.2.0) (2026-12-21)
+
+
+### Features
+
+* List compiled CLI binaries on a public catalog ([#77](https://github.com/gauthamchandra/agent-hivemind/issues/77)) ([c7a121a](https://github.com/gauthamchandra/agent-hivemind/commit/c7a121a3a5a6db2bbb1d14beb3d32326d4e1ef01))
+* Refuse a hivemind client below the minimum version ([#81](https://github.com/gauthamchandra/agent-hivemind/issues/81)) ([5851c45](https://github.com/gauthamchandra/agent-hivemind/commit/5851c455293ec54a92030f344ea281399a0649b5))
+
 ## [0.1.0](https://github.com/gauthamchandra/agent-hivemind/compare/v0.0.1...v0.1.0) (2026-12-20)
 
 
