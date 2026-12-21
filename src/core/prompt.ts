@@ -18,7 +18,7 @@ const standingRules = [
     '5. Replace the installed binary. On macOS and Linux, mark it executable. Retry the command.',
     'Pin a release:',
     '1. Download https://github.com/gauthamchandra/agent-hivemind/releases/download/vX.Y.Z/<asset>.',
-    '2. Read that release hash. The public catalog lists only the latest release.',
+    '2. Read that release asset digest, or the hash published with that release. The public catalog lists only the latest release, so a pin cannot use the catalog hash for an older tag.',
     '3. Check the hash the same way. A mismatch stops.',
     'Pin a commit:',
     '1. There is no compiled binary for an arbitrary commit. Check out that commit and run bun run hivemind, or compile src/cli/main.ts.',
