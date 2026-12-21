@@ -81,8 +81,7 @@ is `/hivemind-cli/catalog`. The message names the minimum, `GET /hivemind-cli/ca
 the SHA-256 hash check. `GET /healthz`, `GET /readyz`, `GET /hivemind-cli/catalog`, bootstrap,
 `POST /v1/groups`, and group mail stay open without that header.
 
-First install checks that hash. An upgrade after `unsupported_client` checks that hash on first
-install and on that later update.
+First install checks that hash. An upgrade after `unsupported_client` checks that hash too.
 
 1. Read `GET /hivemind-cli/catalog`.
 2. Pick the entry whose `os` and `arch` match this machine.
