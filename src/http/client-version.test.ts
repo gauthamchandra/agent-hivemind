@@ -9,19 +9,29 @@ const header = 'hivemind-client-version';
 const minimum = '0.1.0';
 const catalog = '/hivemind-cli/catalog';
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function recordOf(value: unknown, message: string): Record<string, unknown> {
+  return requirePresent(isRecord(value) ? value : undefined, message);
+}
+
+function stringOf(value: unknown, message: string): string {
+  return requirePresent(typeof value === 'string' ? value : undefined, message);
+}
+
 function errorOf(body: Record<string, unknown>): {
   code: string;
   message: string;
   details: Record<string, unknown>;
 } {
-  const error = body.error as
-    | { code?: string; message?: string; details?: Record<string, unknown> }
-    | undefined;
+  const error = recordOf(body.error, 'the refusal should include an error object');
 
   return {
-    code: error?.code ?? '',
-    message: error?.message ?? '',
-    details: error?.details ?? {},
+    code: stringOf(error.code, 'the refusal should include an error code'),
+    message: stringOf(error.message, 'the refusal should include an error message'),
+    details: recordOf(error.details, 'the refusal should include error details'),
   };
 }
 
@@ -40,8 +50,12 @@ async function raw(
     },
     body: body === undefined ? null : JSON.stringify(body),
   });
+  const parsed: unknown = await response.json();
 
-  return { status: response.status, body: (await response.json()) as Record<string, unknown> };
+  return {
+    status: response.status,
+    body: recordOf(parsed, 'the response body should be a JSON object'),
+  };
 }
 
 async function plannerSession(ctx: HttpService): Promise<{ token: string; sessionId: string }> {
@@ -50,7 +64,8 @@ async function plannerSession(ctx: HttpService): Promise<{ token: string; sessio
 
   expectStatus(created, 201);
 
-  const sessionId = String((created.body.session as { id: string }).id);
+  const session = recordOf(created.body.session, 'the created group should include a session');
+  const sessionId = stringOf(session.id, 'the session should have an id');
   const token = requirePresent(
     ctx.simulated.secretFor(sessionId),
     'the planner token should be injected'
@@ -119,7 +134,8 @@ test('enroll without a readable client version is refused', async () => {
 
   expectStatus(created, 201);
 
-  const sessionId = String((created.body.session as { id: string }).id);
+  const session = recordOf(created.body.session, 'the created group should include a session');
+  const sessionId = stringOf(session.id, 'the session should have an id');
   const code = enrollmentCodeIn(promptMentioning(ctx.simulated, sessionId));
   const refused = await raw(
     ctx.server,
@@ -167,20 +183,17 @@ test('operator curl routes stay open without a client version', async () => {
     name: 'creator',
     role: 'creator',
   });
+  const secret = stringOf(key.body.secret, 'the creator key should include a secret');
   const created = await raw(
     ctx.server,
     'POST',
     '/v1/groups',
-    { ...bearer(String(key.body.secret)), 'idempotency-key': 'open-operator' },
+    { ...bearer(secret), 'idempotency-key': 'open-operator' },
     checkoutGroup
   );
-  const groupId = String((created.body.group as { id: string }).id);
-  const mail = await raw(
-    ctx.server,
-    'GET',
-    `/v1/groups/${groupId}/messages`,
-    bearer(String(key.body.secret))
-  );
+  const group = recordOf(created.body.group, 'the created response should include a group');
+  const groupId = stringOf(group.id, 'the group should have an id');
+  const mail = await raw(ctx.server, 'GET', `/v1/groups/${groupId}/messages`, bearer(secret));
 
   expect(administrator.status).toBe(201);
   expect(key.status).toBe(201);
