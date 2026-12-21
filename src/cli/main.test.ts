@@ -930,3 +930,24 @@ test('an unsupported client refusal is printed and not retried', async () => {
   expect(err.join('\n')).toContain('SHA-256');
   expect(err.join('\n')).toContain('Upgrade or pin');
 });
+
+test('a retry still sends the running client version', async () => {
+  const versions: (string | null)[] = [];
+  const code = await runHivemind({
+    args: ['whoami', '--json'],
+    env: { HIVEMIND_URL: 'http://127.0.0.1:9', HIVEMIND_TOKEN: 'ses_token' },
+    stdout: () => {},
+    stderr: () => {},
+    fetch: (async (_input: string | URL | Request, init?: RequestInit) => {
+      versions.push(new Headers(init?.headers).get('hivemind-client-version'));
+
+      return versions.length === 1
+        ? Response.json({ error: { code: 'unavailable' } }, { status: 503 })
+        : Response.json({ role: 'planner' });
+    }) as unknown as typeof fetch,
+    sleep: async () => {},
+  });
+
+  expect(code).toBe(0);
+  expect(versions).toEqual([packageVersion, packageVersion]);
+});

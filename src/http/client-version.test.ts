@@ -200,3 +200,24 @@ test('operator curl routes stay open without a client version', async () => {
   expect(created.status).toBe(201);
   expect(mail.status).toBe(200);
 });
+
+test.each([
+  ['GET', '/v1/group'],
+  ['GET', '/v1/tasks'],
+  ['GET', '/v1/tasks/task_example/events'],
+  ['GET', '/v1/sessions'],
+  ['GET', '/v1/messages'],
+  ['POST', '/v1/waits'],
+] as const)(
+  '%s %s requires a supported client before session authentication',
+  async (method, path) => {
+    const { server } = await bootHttpService();
+
+    expectUnsupported(await raw(server, method, path));
+
+    const supported = await raw(server, method, path, { [header]: '1.0.0' });
+
+    expect(supported.status).toBe(401);
+    expect(supported.body.error).toMatchObject({ code: 'unauthenticated' });
+  }
+);
