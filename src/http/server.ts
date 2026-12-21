@@ -4,6 +4,7 @@ import { HivemindError } from '@/domain/errors.ts';
 import { PlatformError } from '@/domain/platform.ts';
 import { catalogRoute } from '@/http/catalog-routes.ts';
 import { cliDownloadCatalogRoute } from '@/http/cli-download-catalog.ts';
+import { requireSupportedClient } from '@/http/client-version.ts';
 import { memberRoutes } from '@/http/member-routes.ts';
 import { sessionMessageRoute } from '@/http/message-routes.ts';
 import { openRoute } from '@/http/open-routes.ts';
@@ -93,6 +94,8 @@ async function route(
   body: Record<string, unknown>,
   raw: string
 ): Promise<Response> {
+  requireSupportedClient(request, path);
+
   const opened = await openRoute(options, request, path, body, raw);
 
   if (opened) return opened;

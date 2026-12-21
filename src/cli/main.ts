@@ -22,6 +22,7 @@ const instructions: Record<string, string> = {
   start_pending: 'The start is still pending. Read the session before you try again.',
   rate_limited: 'Wait, then try again. Do not send the same message in a loop.',
   recipient_not_available: 'That member cannot receive a message. Pick a live member.',
+  unsupported_client: 'Upgrade or pin hivemind. Check the SHA-256 hash. Then retry the command.',
 };
 
 export async function runHivemind(io: Io): Promise<number> {

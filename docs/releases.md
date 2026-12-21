@@ -69,13 +69,26 @@ files are uploaded. The service reuses that GitHub read for five minutes, so a p
 catalog stays inside GitHub's unauthenticated read limit. Concurrent callers share one
 in-flight read. A GitHub read that fails makes the catalog unavailable.
 
-First install checks that hash. A later update of an already installed binary does not.
+A **minimum supported client version** is the oldest `hivemind` release the running service
+still accepts. It lives in the code. The first value is `0.1.0`. The `hivemind` command sends
+the release it is running in the `hivemind-client-version` header on every request, including
+`GET` and enroll.
+
+A session route the `hivemind` command calls, including `POST /v1/session/enroll` and
+`GET /v1/models`, refuses a missing, unreadable, or older version with HTTP 400 and
+`error.code` `unsupported_client`. `details.minimum` is the minimum version. `details.catalog`
+is `/hivemind-cli/catalog`. The message names the minimum, `GET /hivemind-cli/catalog`, and
+the SHA-256 hash check. `GET /healthz`, `GET /readyz`, `GET /hivemind-cli/catalog`, bootstrap,
+`POST /v1/groups`, and group mail stay open without that header.
+
+First install checks that hash. An upgrade after `unsupported_client` checks that hash on first
+install and on that later update.
 
 1. Read `GET /hivemind-cli/catalog`.
 2. Pick the entry whose `os` and `arch` match this machine.
 3. Download `url`.
 4. Hash those bytes with SHA-256.
-5. Compare that value to `sha256`. A mismatch stops first install.
+5. Compare that value to `sha256`. A mismatch stops first install and that upgrade.
 6. On macOS and Linux, mark the file executable before running it.
 
 ```mermaid
@@ -91,10 +104,59 @@ sequenceDiagram
   C->>G: download url
   G-->>C: the file for that release
   C->>C: SHA-256 the bytes
-  alt first install and the hash does not match
+  alt the hash does not match
     C->>C: stop
-  else first install and the hash matches, or a later update
+  else the hash matches
     C->>C: keep the binary
+  end
+```
+
+## Upgrade or pin hivemind
+
+A session that receives `unsupported_client` upgrades from the catalog, or pins a release or a
+commit, then retries.
+
+Auto-upgrade:
+
+1. Read `GET /hivemind-cli/catalog`.
+2. Pick the entry whose `os` and `arch` match this machine.
+3. Download `url`.
+4. Hash those bytes with SHA-256 and compare that value to `sha256`. A mismatch stops.
+5. Replace the installed binary, mark it executable on macOS and Linux, and retry the command.
+
+Pin a specific release:
+
+1. Download `https://github.com/gauthamchandra/agent-hivemind/releases/download/vX.Y.Z/<asset>`.
+2. Read that release's asset digest, or the hash published with that release.
+3. Check the hash the same way. The public catalog lists only the latest release, so a pin
+   cannot use the catalog hash for an older tag.
+
+Pin a specific commit:
+
+1. There is no compiled binary for an arbitrary commit. Check out that commit and run
+   `bun run hivemind`, or compile `src/cli/main.ts`.
+2. If a file is downloaded for that pin, hash it and compare it to a hash obtained with the
+   pin. A mismatch stops.
+
+Until a release after the catalog job uploads the five assets, the catalog returns
+`{ "binaries": [] }`. Auto-upgrade cannot download a binary before that release.
+
+```mermaid
+sequenceDiagram
+  participant A as Session
+  participant S as hivemind-svc
+  participant G as GitHub Release
+  A->>S: hivemind request with hivemind-client-version
+  alt version is supported
+    S-->>A: the route response
+  else version is missing, unreadable, or below the minimum
+    S-->>A: 400 unsupported_client
+    A->>S: GET /hivemind-cli/catalog
+    S-->>A: binaries with url and sha256
+    A->>G: download url, or a pinned release asset
+    G-->>A: the file
+    A->>A: SHA-256 the bytes and compare
+    A->>S: retry with the upgraded or pinned client
   end
 ```
 

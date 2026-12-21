@@ -8,6 +8,23 @@ const standingRules = [
   'If a person gives you an instruction directly, relay what changed, and what it means for your task, to the session that started you. That session forwards it to the members that it affects.',
   'When you ask a member a question, expect an answer within five minutes, and accept a partial answer.',
   'Do not end your session while your task is open and you own a pull request. Release instead.',
+  [
+    'If hivemind prints unsupported_client, upgrade or pin before you retry. Do not retry the same binary.',
+    'Upgrade:',
+    '1. Read GET /hivemind-cli/catalog.',
+    '2. Pick the entry whose os and arch match this machine.',
+    '3. Download url.',
+    '4. Hash those bytes with SHA-256 and compare that value to sha256. A mismatch stops.',
+    '5. Replace the installed binary. On macOS and Linux, mark it executable. Retry the command.',
+    'Pin a release:',
+    '1. Download https://github.com/gauthamchandra/agent-hivemind/releases/download/vX.Y.Z/<asset>.',
+    '2. Read that release hash. The public catalog lists only the latest release.',
+    '3. Check the hash the same way. A mismatch stops.',
+    'Pin a commit:',
+    '1. There is no compiled binary for an arbitrary commit. Check out that commit and run bun run hivemind, or compile src/cli/main.ts.',
+    '2. If you download a file for that pin, hash it and compare it to a hash obtained with the pin. A mismatch stops.',
+    'Until a release uploads the five hivemind binaries, GET /hivemind-cli/catalog returns an empty list. Auto-upgrade cannot download a binary before that release.',
+  ].join('\n'),
 ].join('\n');
 
 /**

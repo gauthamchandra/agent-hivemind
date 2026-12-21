@@ -85,7 +85,7 @@ Code is split into layers, and Biome fails the build when a layer imports one it
 | notify            | Sends an alert notification to a webhook                                                             | domain, ports                              |
 | human-channel     | Sends one escalation ask as a signed POST                                                            | domain, ports, notify                      |
 | http              | Routes, credential checks, error mapping                                                             | domain, ports, core                        |
-| cli               | The `hivemind` command                                                                               | Nothing in the service. It talks over HTTP |
+| cli               | The `hivemind` command. It sends `hivemind-client-version` on every request                          | Nothing in the service. It talks over HTTP |
 | conformance       | A suite that checks an adapter against the platform contract                                         | domain, ports                              |
 
 ```mermaid

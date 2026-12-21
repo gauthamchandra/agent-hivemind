@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import { chmod, mkdir, open, readFile, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { runHivemind } from '@/cli/main.ts';
 import { requirePresent } from '@/testing/assertions.ts';
 import { bootHttpService } from '@/testing/boot.ts';
@@ -8,6 +9,12 @@ import { createTemporaryDirectory } from '@/testing/files.ts';
 import { testModelId } from '@/testing/fixtures.ts';
 import { bootstrapCreatorKey, createCheckoutGroup, expectStatus } from '@/testing/http.ts';
 import { enrollmentCodeIn, promptMentioning } from '@/testing/platforms.ts';
+
+const packageVersion = (
+  JSON.parse(
+    await readFile(fileURLToPath(new URL('../../package.json', import.meta.url)), 'utf8')
+  ) as { version: string }
+).version;
 
 type Cli = {
   server: { stop(): void };
@@ -865,4 +872,61 @@ test('a pending member start exits with the start_pending code', async () => {
   expect(code).toBe(8);
   expect(err).toContain('start_pending');
   expect(out.join('\n')).not.toContain('Started the member.');
+});
+
+test('enroll and an authenticated call send the running client version', async () => {
+  const versions: string[] = [];
+  const cli = await bootCli();
+  const record = (async (input: string | URL | Request, init?: RequestInit) => {
+    const headers = new Headers(init?.headers);
+    versions.push(headers.get('hivemind-client-version') ?? '');
+
+    return fetch(input, init);
+  }) as unknown as typeof fetch;
+
+  expect(
+    await runHivemind({
+      ...cli.io,
+      fetch: record,
+      args: ['enroll', '--session', cli.sessionId, '--code', cli.code],
+    })
+  ).toBe(0);
+  expect(await runHivemind({ ...cli.io, fetch: record, args: ['whoami'] })).toBe(0);
+  expect(versions).toEqual([packageVersion, packageVersion]);
+});
+
+test('an unsupported client refusal is printed and not retried', async () => {
+  const err: string[] = [];
+  let calls = 0;
+  const code = await runHivemind({
+    args: ['whoami'],
+    env: { HIVEMIND_URL: 'http://127.0.0.1:9', HIVEMIND_TOKEN: 'ses_token' },
+    stdout: () => {},
+    stderr: line => {
+      err.push(line);
+    },
+    fetch: (async () => {
+      calls += 1;
+
+      return new Response(
+        JSON.stringify({
+          error: {
+            code: 'unsupported_client',
+            message:
+              'This client is below 0.1.0, or the request has no readable hivemind-client-version. Read GET /hivemind-cli/catalog. Check the SHA-256 hash.',
+            details: { minimum: '0.1.0', catalog: '/hivemind-cli/catalog' },
+          },
+        }),
+        { status: 400, headers: { 'content-type': 'application/json' } }
+      );
+    }) as unknown as typeof fetch,
+    sleep: async () => {},
+  });
+
+  expect(calls).toBe(1);
+  expect(code).not.toBe(0);
+  expect(err[0]).toBe('unsupported_client');
+  expect(err.join('\n')).toContain('GET /hivemind-cli/catalog');
+  expect(err.join('\n')).toContain('SHA-256');
+  expect(err.join('\n')).toContain('Upgrade or pin');
 });
