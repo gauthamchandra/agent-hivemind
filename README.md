@@ -255,7 +255,8 @@ curl -s -X POST $BASE/v1/bootstrap/keys \
 
 # 3. List the model ids this connection offers. A creator, administrator, or reader key works.
 KEY=opk_...                       # the secret from step 2
-curl -s $BASE/v1/models -H "authorization: Bearer $KEY"
+curl -s $BASE/v1/models -H "authorization: Bearer $KEY" \
+  -H "hivemind-client-version: 0.1.0"
 
 # 4. Open a group with that key. Name a model id the connection's adapter lists.
 curl -s -X POST $BASE/v1/groups \
@@ -355,7 +356,10 @@ person's id. The program that receives the ask is not in this repository.
 
 `bun run hivemind` is the client for the HTTP API. Its commands are `enroll`, `whoami`, `models`,
 `task`, `member`, `release`, and `resume`. A session lists ids with `hivemind models` before it
-names `model_id` on a start.
+names `model_id` on a start. Every `hivemind` request sends `hivemind-client-version` with the
+release that command is running. A session route refuses a missing, unreadable, or older
+version with HTTP 400 `unsupported_client`. Upgrade or pin from
+[`docs/releases.md`](docs/releases.md), check the SHA-256 hash, then retry.
 
 | Variable         | What it does                                                             |
 | ---------------- | ------------------------------------------------------------------------ |

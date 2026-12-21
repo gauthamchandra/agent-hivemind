@@ -4143,3 +4143,18 @@ function waitForRole(
     return sessions.find(session => session.role === role && session.life === 'starting');
   }, `the ${role} start to reserve a session`);
 }
+
+test('a new session prompt explains how to recover from unsupported_client', async () => {
+  const ctx = await withPlanner();
+  const prompt = promptMentioning(ctx.simulated, ctx.planner.id);
+
+  expect(prompt).toContain('unsupported_client');
+  expect(prompt).toContain('Do not retry the same binary');
+  expect(prompt).toMatch(
+    /Upgrade:[\s\S]*?GET \/hivemind-cli\/catalog[\s\S]*?SHA-256[\s\S]*?A mismatch stops/
+  );
+  expect(prompt).toMatch(
+    /Pin a release:[\s\S]*?release asset digest[\s\S]*?cannot use the catalog hash/
+  );
+  expect(prompt).toMatch(/Pin a commit:[\s\S]*?bun run hivemind[\s\S]*?A mismatch stops/);
+});

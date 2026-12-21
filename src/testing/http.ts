@@ -1,4 +1,8 @@
 import { expect } from 'bun:test';
+import {
+  hivemindClientVersionHeader,
+  minimumSupportedClientVersion,
+} from '@/domain/client-version.ts';
 import { checkoutGroup } from '@/testing/fixtures.ts';
 
 export type JsonResponse = { status: number; body: Record<string, unknown> };
@@ -16,6 +20,7 @@ export async function sendJson(
     method,
     headers: {
       'content-type': 'application/json',
+      [hivemindClientVersionHeader]: minimumSupportedClientVersion,
       ...headers,
     },
     body: body === undefined ? null : JSON.stringify(body),

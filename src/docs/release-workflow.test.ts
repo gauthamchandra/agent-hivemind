@@ -87,6 +87,8 @@ test('a created release compiles and uploads the five CLI binaries', async () =>
   expect(workflow.toLowerCase()).not.toContain('fly');
   expect(releases).toContain('GET /hivemind-cli/catalog');
   expect(releases).toContain('first install');
+  expect(releases).toContain('hivemind-client-version');
+  expect(releases).toContain('unsupported_client');
 });
 
 test('release-please versions this package from the manifest and writes a changelog', async () => {

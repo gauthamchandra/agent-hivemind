@@ -3,7 +3,11 @@ import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { CliError, errorCode, type Io, sentence } from '@/cli/io.ts';
+import { hivemindClientVersionHeader } from '@/domain/client-version.ts';
 import { sha256Hex } from '@/domain/secret.ts';
+import manifest from '../../package.json';
+
+const runningClientVersion = manifest.version;
 
 const waits = [1000, 2000, 4000, 8000, 16000];
 
@@ -22,6 +26,7 @@ export async function call(
       const headers: Record<string, string> = {
         'content-type': 'application/json',
         'idempotency-key': key,
+        [hivemindClientVersionHeader]: runningClientVersion,
       };
 
       const root = baseUrl(io);

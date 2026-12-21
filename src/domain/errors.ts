@@ -13,6 +13,7 @@ export const errorCodes = [
   'cap_reached',
   'start_pending',
   'ambiguous_credentials',
+  'unsupported_client',
   'idempotency_conflict',
   'request_in_progress',
   'payload_too_large',
