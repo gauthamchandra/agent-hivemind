@@ -394,4 +394,4 @@ read [`CONTRIBUTING.md`](CONTRIBUTING.md). Third-party skill attributions live i
 
 ## License
 
-Apache-2.0. See [`LICENSE`](LICENSE).
+AGPL-3.0. See [`LICENSE`](LICENSE).

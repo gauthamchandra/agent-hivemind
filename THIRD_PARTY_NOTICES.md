@@ -7,7 +7,7 @@ This repository vendors or adapts third-party material as follows.
 - **Source:** [gauthamchandra/kinglet](https://github.com/gauthamchandra/kinglet)
   at commit `ab99e61b672fb3465adb75c1e030c5cc50cef83d`
 - **Path:** `.agents/skills/write-for-humans/`
-- **License:** Apache-2.0 (see root `LICENSE`)
+- **License:** Apache-2.0
 
 ## Agentic guardrail patterns
 
