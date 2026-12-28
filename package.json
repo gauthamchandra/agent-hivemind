@@ -19,7 +19,7 @@
     "prepare": "husky"
   },
   "author": "Gautham Chandra",
-  "license": "AGPL-3.0",
+  "license": "AGPL-3.0-only",
   "devDependencies": {
     "@biomejs/biome": "2.6.8",
     "@commitlint/cli": "21.3.0",
