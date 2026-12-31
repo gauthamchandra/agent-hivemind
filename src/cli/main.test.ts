@@ -301,7 +301,7 @@ test('escalation create sends the reason and says an alert is open for the sessi
   expect(cli.out.join('\n')).toContain('Escalated. An alert is open for this session.');
 });
 
-test('escalation create and escalate post the reason to the escalation route', async () => {
+test('escalation create and escalate post the reason to the escalate route', async () => {
   const requests: { url: string; method: string | undefined; body: unknown }[] = [];
   const io = {
     env: { HIVEMIND_URL: 'http://127.0.0.1:9', HIVEMIND_TOKEN: 'ses_token' },
@@ -324,12 +324,12 @@ test('escalation create and escalate post the reason to the escalation route', a
   expect(await runHivemind({ ...io, args: ['escalate', '--reason', 'Still blocked.'] })).toBe(0);
   expect(requests).toEqual([
     {
-      url: 'http://127.0.0.1:9/v1/session/escalation',
+      url: 'http://127.0.0.1:9/v1/session/escalate',
       method: 'POST',
       body: { reason: 'Blocked on a decision.' },
     },
     {
-      url: 'http://127.0.0.1:9/v1/session/escalation',
+      url: 'http://127.0.0.1:9/v1/session/escalate',
       method: 'POST',
       body: { reason: 'Still blocked.' },
     },

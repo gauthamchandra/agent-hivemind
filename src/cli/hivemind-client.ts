@@ -16,7 +16,7 @@ export function listInbox(io: Io, kind: string | undefined): Promise<Record<stri
 }
 
 export function createEscalation(io: Io, reason: string): Promise<Record<string, unknown>> {
-  return call(io, 'POST', '/v1/session/escalation', { reason }, true);
+  return call(io, 'POST', '/v1/session/escalate', { reason }, true);
 }
 
 export function listModels(io: Io): Promise<Record<string, unknown>> {
