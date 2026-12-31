@@ -295,8 +295,9 @@ so a status of `stopped`, `failed` or `unknown` is enough for a challenger repla
 
 ### Escalating to a person
 
-A live or released session can escalate with `hivemind escalate --reason`. The call opens one
-`escalation` alert for that session. A second call with a different reason updates the alert, and
+A live or released session can escalate with `hivemind escalation create --reason`.
+`hivemind escalate --reason` is the same command. The call opens one `escalation` alert for that
+session. A second call with a different reason updates the alert, and
 one with the same reason leaves the alert as it is. The usage poll keeps the alert open until the
 session ends, then clears it. The reason is capped at 1,024 bytes and has this service's tokens
 redacted.

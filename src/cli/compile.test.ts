@@ -7,7 +7,7 @@ import { runAfterTest } from '@/testing/teardown.ts';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const usage =
-  'Run hivemind enroll, whoami, models, task, member, release, resume, send, ask, answer, relay, inbox, or escalate.';
+  'Run hivemind enroll, whoami, models, task, member, release, resume, send, ask, answer, relay, inbox, escalation create, or escalate.';
 
 async function compileHostBinary(): Promise<string> {
   const directory = await createTemporaryDirectory('hivemind-compile-');

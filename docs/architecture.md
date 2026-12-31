@@ -519,9 +519,10 @@ clears one whose condition ended. A rule that needs the platform's answer neithe
 while that connection failed to answer in the run. `connection_failing` is the exception: housekeeping
 opens it when a connection's probe fails and clears it when a later probe succeeds, and the poll
 leaves it alone, because the poll did not probe. It is critical, so a webhook reminds a person every
-four hours and sends it ahead of a normal alert. `hivemind escalate` lets a session ask for
-help. It opens one `escalation` alert for the session, and it is the one request that writes an
-alert. A second call updates the reason, and the poll keeps the alert open until the session ends.
+four hours and sends it ahead of a normal alert. `hivemind escalation create` lets a session ask
+for help. `hivemind escalate` is the same command. It opens one `escalation` alert for the
+session, and it is the one request that writes an alert. A second call updates the reason, and
+the poll keeps the alert open until the session ends.
 A group may open ten escalations in an hour. When a human channel is configured, that request also
 records one attempt and asks the person who opened the group after the transaction commits. See
 [Human channel](#human-channel).

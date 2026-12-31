@@ -289,6 +289,69 @@ test('escalate sends the reason and says an alert is open for the session', asyn
   expect(cli.out.join('\n')).toContain('Escalated. An alert is open for this session.');
 });
 
+test('escalation create sends the reason and says an alert is open for the session', async () => {
+  const cli = await enrolledCli();
+
+  expect(
+    await runHivemind({
+      ...cli.io,
+      args: ['escalation', 'create', '--reason', 'Blocked on a decision.'],
+    })
+  ).toBe(0);
+  expect(cli.out.join('\n')).toContain('Escalated. An alert is open for this session.');
+});
+
+test('escalation create and escalate post the reason to the escalate route', async () => {
+  const requests: { url: string; method: string | undefined; body: unknown }[] = [];
+  const io = {
+    env: { HIVEMIND_URL: 'http://127.0.0.1:9', HIVEMIND_TOKEN: 'ses_token' },
+    stdout: () => {},
+    stderr: () => {},
+    fetch: (async (url: string, init?: { method?: string; body?: string }) => {
+      requests.push({ url, method: init?.method, body: JSON.parse(init?.body ?? 'null') });
+
+      return Response.json({ alert: { id: 'alrt_1' } });
+    }) as unknown as typeof fetch,
+    sleep: async () => {},
+  };
+
+  expect(
+    await runHivemind({
+      ...io,
+      args: ['escalation', 'create', '--reason', 'Blocked on a decision.'],
+    })
+  ).toBe(0);
+  expect(await runHivemind({ ...io, args: ['escalate', '--reason', 'Still blocked.'] })).toBe(0);
+  expect(requests).toEqual([
+    {
+      url: 'http://127.0.0.1:9/v1/session/escalate',
+      method: 'POST',
+      body: { reason: 'Blocked on a decision.' },
+    },
+    {
+      url: 'http://127.0.0.1:9/v1/session/escalate',
+      method: 'POST',
+      body: { reason: 'Still blocked.' },
+    },
+  ]);
+});
+
+test('escalation without create is a usage error', async () => {
+  const cli = await enrolledCli();
+
+  expect(await runHivemind({ ...cli.io, args: ['escalation'] })).toBe(12);
+  expect(cli.err.join('\n')).toContain('escalation create');
+  expect(cli.out.join('\n')).toBe('');
+});
+
+test('an unknown escalation subcommand is a usage error', async () => {
+  const cli = await enrolledCli();
+
+  expect(await runHivemind({ ...cli.io, args: ['escalation', 'close'] })).toBe(12);
+  expect(cli.err.join('\n')).toContain('escalation create');
+  expect(cli.out.join('\n')).toBe('');
+});
+
 test('a refused escalation tells the session to say it in its own platform session', async () => {
   const err: string[] = [];
   const code = await runHivemind({

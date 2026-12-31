@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { escalate, listInbox, sendMessage } from '@/cli/hivemind-client.ts';
+import { createEscalation, listInbox, sendMessage } from '@/cli/hivemind-client.ts';
 import { CliError, flag, type Io, optional, type Parsed, print } from '@/cli/io.ts';
 
 type Outgoing = {
@@ -40,7 +40,9 @@ export async function messageCommand(io: Io, parsed: Parsed): Promise<number | n
     case 'inbox':
       return inbox(io, parsed);
     case 'escalate':
-      return escalateToOwner(io, parsed);
+      return createEscalationForOwner(io, parsed);
+    case 'escalation':
+      return parsed.positionals[1] === 'create' ? createEscalationForOwner(io, parsed) : null;
     default:
       return null;
   }
@@ -82,8 +84,8 @@ async function post(io: Io, parsed: Parsed, message: Outgoing): Promise<number> 
   );
 }
 
-async function escalateToOwner(io: Io, parsed: Parsed): Promise<number> {
-  const response = await escalate(io, flag(parsed, 'reason')).catch(refusalToEscalate);
+async function createEscalationForOwner(io: Io, parsed: Parsed): Promise<number> {
+  const response = await createEscalation(io, flag(parsed, 'reason')).catch(refusalToEscalate);
 
   return print(
     io,
