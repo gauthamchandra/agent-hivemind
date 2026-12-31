@@ -7,12 +7,12 @@ This repository vendors or adapts third-party material as follows.
 - **Source:** [gauthamchandra/kinglet](https://github.com/gauthamchandra/kinglet)
   at commit `ab99e61b672fb3465adb75c1e030c5cc50cef83d`
 - **Path:** `.agents/skills/write-for-humans/`
-- **License:** Apache-2.0 (see root `LICENSE`)
+- **License:** AGPL-3.0-only (see [`LICENSE`](LICENSE))
 
 ## Agentic guardrail patterns
 
 Adapted from kinglet (`AGENTS.md`, `.cursor/BUGBOT.md`, husky hooks, Biome/commitlint/CI
-patterns) at the same commit. Licensed Apache-2.0.
+patterns) at the same commit. Licensed AGPL-3.0-only (see [`LICENSE`](LICENSE)).
 
 ## asd-ste100 skill
 
