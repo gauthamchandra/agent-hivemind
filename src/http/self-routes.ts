@@ -73,7 +73,7 @@ export async function selfRoute(
     return json(200, { session: publicSession(ended) });
   }
 
-  if (request.method === 'POST' && path === '/v1/session/escalate') {
+  if (request.method === 'POST' && isEscalationCreate(path)) {
     const alert = await escalateSession(deps, {
       workspaceId: active.workspace_id,
       sessionId: active.id,
@@ -92,4 +92,8 @@ export async function selfRoute(
     return json(200, { group });
   }
   return null;
+}
+
+function isEscalationCreate(path: string): boolean {
+  return path === '/v1/session/escalation' || path === '/v1/session/escalate';
 }

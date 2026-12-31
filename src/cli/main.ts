@@ -75,7 +75,7 @@ export async function runHivemind(io: Io): Promise<number> {
     return 11;
   }
   io.stderr(
-    'Run hivemind enroll, whoami, models, task, member, release, resume, send, ask, answer, relay, inbox, or escalate.'
+    'Run hivemind enroll, whoami, models, task, member, release, resume, send, ask, answer, relay, inbox, escalation create, or escalate.'
   );
 
   return 12;

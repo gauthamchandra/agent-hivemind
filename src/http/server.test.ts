@@ -810,6 +810,95 @@ test('an escalation is not a progress report', async () => {
   expect(after?.last_report_at).toBe(before?.last_report_at ?? null);
 });
 
+test('the escalation route opens one alert and a second call updates its reason', async () => {
+  const ctx = await bootHttpService();
+  const key = await creatorKey(ctx);
+  const created = await createCheckoutGroup(ctx.server, key, 'escalation-group');
+  const planner = created.body.session as { id: string };
+  const token = requirePresent(
+    ctx.simulated.secretFor(planner.id),
+    'the planner token should be injected'
+  );
+  const first = await sendJson(
+    ctx.server,
+    'POST',
+    '/v1/session/escalation',
+    { reason: 'Blocked on a decision.' },
+    bearer(token)
+  );
+  const second = await sendJson(
+    ctx.server,
+    'POST',
+    '/v1/session/escalation',
+    { reason: 'Still blocked.' },
+    bearer(token)
+  );
+  const opened = first.body.alert as { id: string; rule: string };
+  const updated = second.body.alert as { id: string; reason: string };
+
+  expectStatus(first, 200);
+  expectStatus(second, 200);
+  expect(opened.rule).toBe('escalation');
+  expect(updated.id).toBe(opened.id);
+  expect(updated.reason).toBe('Still blocked.');
+});
+
+test('the escalate route and the escalation route write the same alert', async () => {
+  const ctx = await bootHttpService();
+  const key = await creatorKey(ctx);
+  const created = await createCheckoutGroup(ctx.server, key, 'escalation-alias-group');
+  const planner = created.body.session as { id: string };
+  const token = requirePresent(
+    ctx.simulated.secretFor(planner.id),
+    'the planner token should be injected'
+  );
+  const first = await sendJson(
+    ctx.server,
+    'POST',
+    '/v1/session/escalate',
+    { reason: 'Blocked on a decision.' },
+    bearer(token)
+  );
+  const second = await sendJson(
+    ctx.server,
+    'POST',
+    '/v1/session/escalation',
+    { reason: 'Still blocked.' },
+    bearer(token)
+  );
+  const opened = first.body.alert as { id: string };
+  const updated = second.body.alert as { id: string; reason: string };
+
+  expectStatus(first, 200);
+  expectStatus(second, 200);
+  expect(updated.id).toBe(opened.id);
+  expect(updated.reason).toBe('Still blocked.');
+});
+
+test('an escalation on the new route is not a progress report', async () => {
+  const ctx = await bootHttpService();
+  const key = await creatorKey(ctx);
+  const created = await createCheckoutGroup(ctx.server, key, 'escalation-report-group');
+  const planner = created.body.session as { id: string };
+  const token = requirePresent(
+    ctx.simulated.secretFor(planner.id),
+    'the planner token should be injected'
+  );
+  const before = await ctx.deps.store.session(defaultWorkspaceId, requireSessionId(planner.id));
+
+  await sendJson(
+    ctx.server,
+    'POST',
+    '/v1/session/escalation',
+    { reason: 'Blocked on a decision.' },
+    bearer(token)
+  );
+
+  const after = await ctx.deps.store.session(defaultWorkspaceId, requireSessionId(planner.id));
+
+  expect(after?.last_report_at).toBe(before?.last_report_at ?? null);
+});
+
 test('the escalate route refuses a session that has ended', async () => {
   const ctx = await bootHttpService();
   const key = await creatorKey(ctx);
